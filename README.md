@@ -50,6 +50,7 @@ O CORS (`Config/CorsConfig.java`) libera chamadas do navegador vindas de `http:/
 ```bash
 ./mvnw clean test-compile   # compila o código e os testes, sem precisar de banco
 ./mvnw test                 # exige MySQL ativo com as tabelas criadas
+./mvnw test "-Dtest=*ServiceTest*"   # só os testes unitários das services, sem banco
 ```
 
 ### Rodando com Docker
@@ -226,4 +227,4 @@ O código fica em `service/src/main/java/kl/club/service/`:
 - O totem ainda não identifica o cliente: os pedidos dele vão sem `idUsuario` e não geram pontos.
 - O dashboard só aceita o período `HOJE`.
 - Três erros de `/usuarios` não passam pelo tratamento padrão e saem sem `codigo`: "Informe um CPF ou telefone", "Informe pelo menos um campo para atualização" e "Pedido não encontrado para este usuário".
-- O único teste automatizado é o `contextLoads`.
+- As seis services têm testes unitários (JUnit 5 + Mockito, sem banco): Pedido, Dashboard, Usuario, Produto, Categoria e Funcionario. O `contextLoads` exige MySQL. Cobertura medida pelo JaCoCo em `Service/*`: 100% das linhas e 97,9% dos branches; no projeto todo, 82% das linhas (controllers e `GlobalExceptionHandler` ainda sem teste).
