@@ -54,6 +54,10 @@ public class Pedido {
     @Column(name = "pontos_gerados", nullable = false)
     private Integer pontosGerados;
 
+    // Pontos gastos em recompensas. O saldo do cliente é pontos ganhos - pontos gastos
+    @Column(name = "pontos_gastos", nullable = false)
+    private Integer pontosGastos = 0;
+
     @Column(name = "observacoes", length = 500)
     private String observacoes;
 
@@ -144,6 +148,14 @@ public class Pedido {
 
     public void setPontosGerados(Integer pontosGerados) {
         this.pontosGerados = pontosGerados;
+    }
+
+    public Integer getPontosGastos() {
+        return pontosGastos;
+    }
+
+    public void setPontosGastos(Integer pontosGastos) {
+        this.pontosGastos = pontosGastos;
     }
 
     public String getObservacoes() {

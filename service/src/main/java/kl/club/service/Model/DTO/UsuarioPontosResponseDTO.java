@@ -7,7 +7,7 @@ public record UsuarioPontosResponseDTO(
         Integer idUsuario,
         @Schema(description = "Nome do cliente", example = "Lucas Martins")
         String nome,
-        @Schema(description = "Soma dos pontos dos pedidos fora de PENDENTE e CANCELADO", example = "60")
+        @Schema(description = "Saldo: pontos ganhos (pedidos fora de PENDENTE e CANCELADO) menos pontos gastos em recompensas (pedidos fora de CANCELADO)", example = "60")
         Long pontosAcumulados
 ) {
 }

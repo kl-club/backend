@@ -435,4 +435,111 @@ public final class SwaggerExemplos {
               "codigo": "PEDIDO_NAO_ENCONTRADO"
             }
             """;
+
+    // ---------------------------------------------------------------------
+    // Recompensas (troca de pontos)
+    // ---------------------------------------------------------------------
+
+    public static final String RECOMPENSA_DADOS_INVALIDOS = """
+            {
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "Dados inválidos",
+              "instance": "/recompensas",
+              "codigo": "DADOS_INVALIDOS",
+              "erros": {
+                "pontosNecessarios": "Os pontos necessários devem ser no mínimo 1"
+              }
+            }
+            """;
+
+    public static final String RECOMPENSA_NAO_ENCONTRADA = """
+            {
+              "title": "Not Found",
+              "status": 404,
+              "detail": "Recompensa não encontrada",
+              "instance": "/recompensas/999",
+              "codigo": "RECOMPENSA_NAO_ENCONTRADA"
+            }
+            """;
+
+    public static final String RECOMPENSA_PRODUTO_NAO_ENCONTRADO = """
+            {
+              "title": "Not Found",
+              "status": 404,
+              "detail": "Produto 999 não encontrado",
+              "instance": "/recompensas",
+              "codigo": "PRODUTO_NAO_ENCONTRADO"
+            }
+            """;
+
+    public static final String RECOMPENSA_JA_CADASTRADA = """
+            {
+              "title": "Conflict",
+              "status": 409,
+              "detail": "Já existe uma recompensa para esse produto",
+              "instance": "/recompensas",
+              "codigo": "RECOMPENSA_JA_CADASTRADA"
+            }
+            """;
+
+    public static final String PEDIDO_SEM_ITENS = """
+            {
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "O pedido deve ter pelo menos 1 item ou 1 recompensa",
+              "instance": "/pedidos",
+              "codigo": "PARAMETRO_INVALIDO"
+            }
+            """;
+
+    public static final String PEDIDO_RECOMPENSA_SEM_CLIENTE = """
+            {
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "Para trocar pontos por recompensas é preciso informar o cliente",
+              "instance": "/pedidos",
+              "codigo": "RECOMPENSA_EXIGE_CLIENTE"
+            }
+            """;
+
+    public static final String PEDIDO_RECOMPENSA_REPETIDA = """
+            {
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "A recompensa 2 aparece mais de uma vez no pedido. Informe cada recompensa uma única vez, com a quantidade desejada",
+              "instance": "/pedidos",
+              "codigo": "PARAMETRO_INVALIDO"
+            }
+            """;
+
+    public static final String PEDIDO_RECOMPENSA_NAO_ENCONTRADA = """
+            {
+              "title": "Not Found",
+              "status": 404,
+              "detail": "Recompensa não encontrada",
+              "instance": "/pedidos",
+              "codigo": "RECOMPENSA_NAO_ENCONTRADA"
+            }
+            """;
+
+    public static final String PEDIDO_RECOMPENSA_INDISPONIVEL = """
+            {
+              "title": "Conflict",
+              "status": 409,
+              "detail": "A recompensa Bauru está indisponível",
+              "instance": "/pedidos",
+              "codigo": "RECOMPENSA_INDISPONIVEL"
+            }
+            """;
+
+    public static final String PEDIDO_PONTOS_INSUFICIENTES = """
+            {
+              "title": "Conflict",
+              "status": 409,
+              "detail": "Pontos insuficientes: o saldo é de 10 e as recompensas custam 20",
+              "instance": "/pedidos",
+              "codigo": "PONTOS_INSUFICIENTES"
+            }
+            """;
 }

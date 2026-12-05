@@ -44,6 +44,18 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
             @Param("statusExcluidos") List<StatusPedido> statusExcluidos
     );
 
+    // Pontos gastos em recompensas. Pedido PENDENTE já conta (reserva os pontos); CANCELADO estorna.
+    @Query("""
+        SELECT COALESCE(SUM(p.pontosGastos), 0L)
+        FROM Pedido p
+        WHERE p.usuario.idUsuario = :idUsuario
+        AND p.statusPedido <> :statusExcluido
+        """)
+    Long somarPontosGastosPorUsuario(
+            @Param("idUsuario") Integer idUsuario,
+            @Param("statusExcluido") StatusPedido statusExcluido
+    );
+
     @Query("""
         SELECT DISTINCT p
         FROM Pedido p

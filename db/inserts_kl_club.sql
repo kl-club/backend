@@ -119,6 +119,12 @@ INSERT INTO item_pedido (fk_pedido, fk_produto, quantidade, preco_unitario, pont
 (18, 18, 1, 9.50, 10),
 (18, 4, 1, 13.00, 13);
 
+-- Recompensas de exemplo (troca de pontos): só produtos disponíveis. Nenhum pedido do seed gastou pontos
+INSERT INTO recompensa (fk_produto, pontos_necessarios, ativo) VALUES
+(1, 10, 1),
+(18, 20, 1),
+(9, 30, 1);
+
 -- Funcionários (senha de todos: Senha@123, em texto puro por decisão do projeto)
 INSERT INTO funcionario (nome, email, senha, ativo, nivel) VALUES
 ('Juliana Ribeiro', 'juliana.ribeiro@klclub.com.br', 'Senha@123', 1, 'ADMINISTRADOR'),

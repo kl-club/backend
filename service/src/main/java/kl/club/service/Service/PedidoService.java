@@ -2,6 +2,10 @@ package kl.club.service.Service;
 
 import kl.club.service.Exception.ParametroInvalidoException;
 import kl.club.service.Exception.PedidoNaoEncontradoException;
+import kl.club.service.Exception.PontosInsuficientesException;
+import kl.club.service.Exception.RecompensaIndisponivelException;
+import kl.club.service.Exception.RecompensaNaoEncontradaException;
+import kl.club.service.Exception.RecompensaSemClienteException;
 import kl.club.service.Exception.ProdutoIndisponivelException;
 import kl.club.service.Exception.ProdutoNaoEncontradoException;
 import kl.club.service.Exception.ProdutoRepetidoException;
@@ -9,6 +13,7 @@ import kl.club.service.Exception.TransicaoStatusInvalidaException;
 import kl.club.service.Exception.UsuarioNaoEncontradoException;
 import kl.club.service.Model.DTO.HistoricoFiltroDTO;
 import kl.club.service.Model.DTO.ItemPedidoRequestDTO;
+import kl.club.service.Model.DTO.ItemRecompensaRequestDTO;
 import kl.club.service.Model.DTO.PaginaResponseDTO;
 import kl.club.service.Model.DTO.PedidoHistoricoResponseDTO;
 import kl.club.service.Model.DTO.PedidoRequestDTO;
@@ -16,12 +21,14 @@ import kl.club.service.Model.DTO.PedidoResponseDTO;
 import kl.club.service.Model.Entity.ItemPedido;
 import kl.club.service.Model.Entity.Pedido;
 import kl.club.service.Model.Entity.Produto;
+import kl.club.service.Model.Entity.Recompensa;
 import kl.club.service.Model.Entity.Usuario;
 import kl.club.service.Model.Mapper.ItemPedidoMapper;
 import kl.club.service.Model.Mapper.PedidoMapper;
 import kl.club.service.Model.enums.StatusPedido;
 import kl.club.service.Repository.PedidoRepository;
 import kl.club.service.Repository.ProdutoRepository;
+import kl.club.service.Repository.RecompensaRepository;
 import kl.club.service.Repository.UsuarioRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -58,36 +65,53 @@ public class PedidoService {
     private final PedidoRepository pedidoRepository;
     private final ProdutoRepository produtoRepository;
     private final UsuarioRepository usuarioRepository;
+    private final RecompensaRepository recompensaRepository;
 
     public PedidoService(PedidoRepository pedidoRepository, ProdutoRepository produtoRepository,
-                         UsuarioRepository usuarioRepository) {
+                         UsuarioRepository usuarioRepository, RecompensaRepository recompensaRepository) {
         this.pedidoRepository = pedidoRepository;
         this.produtoRepository = produtoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.recompensaRepository = recompensaRepository;
     }
 
     /**
      * Cria o pedido e os itens em uma transação. Preço, total, pontos, status e data
      * são sempre calculados aqui, nunca recebidos do cliente.
+     * <p>
+     * As recompensas (troca de pontos) entram como itens de preço 0 que não geram pontos. Os pontos
+     * gastos são debitados na mesma transação, com o cliente travado para não gastar o saldo duas vezes.
+     * Um pedido de valor total 0 (só recompensas) nasce PAGO, pois não há o que cobrar.
      */
     @Transactional
     public PedidoResponseDTO criar(PedidoRequestDTO requestDTO) {
 
-        Usuario usuario = buscarUsuario(requestDTO.idUsuario());
+        List<ItemPedidoRequestDTO> itensPagos = requestDTO.itens() == null ? List.of() : requestDTO.itens();
+        List<ItemRecompensaRequestDTO> itensRecompensa =
+                requestDTO.recompensas() == null ? List.of() : requestDTO.recompensas();
 
-        validarProdutosRepetidos(requestDTO.itens());
+        if (itensPagos.isEmpty() && itensRecompensa.isEmpty()) {
+            throw new ParametroInvalidoException("O pedido deve ter pelo menos 1 item ou 1 recompensa");
+        }
 
-        Map<Integer, Produto> produtos = buscarProdutosDisponiveis(requestDTO.itens());
+        Usuario usuario = itensRecompensa.isEmpty()
+                ? buscarUsuario(requestDTO.idUsuario())
+                : buscarUsuarioParaTrocarPontos(requestDTO.idUsuario());
+
+        validarProdutosRepetidos(itensPagos);
+        validarRecompensasRepetidas(itensRecompensa);
+
+        Map<Integer, Produto> produtos = buscarProdutosDisponiveis(itensPagos);
+        Map<Integer, Recompensa> recompensas = buscarRecompensasDisponiveis(itensRecompensa);
 
         Pedido pedido = PedidoMapper.toEntity(requestDTO);
         pedido.setUsuario(usuario);
-        pedido.setStatusPedido(requestDTO.formaPagamento().statusInicial());
         pedido.setDataHora(LocalDateTime.now(FUSO).truncatedTo(ChronoUnit.SECONDS));
 
         BigDecimal valorTotal = BigDecimal.ZERO;
         int pontos = 0;
 
-        for (ItemPedidoRequestDTO itemDTO : requestDTO.itens()) {
+        for (ItemPedidoRequestDTO itemDTO : itensPagos) {
             ItemPedido item = ItemPedidoMapper.toEntity(produtos.get(itemDTO.idProduto()), itemDTO.quantidade());
             pedido.adicionarItem(item);
 
@@ -95,9 +119,27 @@ public class PedidoService {
             pontos += item.calcularPontos();
         }
 
+        long pontosGastos = 0;
+
+        for (ItemRecompensaRequestDTO itemDTO : itensRecompensa) {
+            Recompensa recompensa = recompensas.get(itemDTO.idRecompensa());
+            pedido.adicionarItem(ItemPedidoMapper.toRecompensaEntity(recompensa, itemDTO.quantidade()));
+
+            pontosGastos += (long) recompensa.getPontosNecessarios() * itemDTO.quantidade();
+        }
+
+        if (pontosGastos > 0) {
+            validarSaldo(usuario.getIdUsuario(), pontosGastos);
+        }
+
         pedido.setValorTotal(valorTotal.setScale(2, RoundingMode.HALF_UP));
         // Pedido sem cliente não gera pontos
         pedido.setPontosGerados(usuario == null ? 0 : pontos);
+        pedido.setPontosGastos((int) pontosGastos);
+        // Total 0 (só recompensas): nada a cobrar, então nasce PAGO mesmo em DINHEIRO
+        pedido.setStatusPedido(pedido.getValorTotal().signum() == 0
+                ? StatusPedido.PAGO
+                : requestDTO.formaPagamento().statusInicial());
 
         return PedidoMapper.toResponse(pedidoRepository.save(pedido));
     }
@@ -154,8 +196,9 @@ public class PedidoService {
     }
 
     /**
-     * Cancela um pedido PENDENTE ou PAGO. Os pontos deixam de contar no saldo do cliente,
-     * mas pontos_gerados não muda. Sem estorno: ainda não há integração de pagamentos.
+     * Cancela um pedido PENDENTE ou PAGO. Os pontos ganhos deixam de contar no saldo do cliente e os
+     * pontos gastos em recompensas voltam a ele (pontos_gerados e pontos_gastos não mudam, o saldo
+     * ignora pedido CANCELADO). Sem estorno de pagamento: ainda não há integração de pagamentos.
      */
     @Transactional
     public PedidoResponseDTO cancelar(Integer id) {
@@ -262,6 +305,79 @@ public class PedidoService {
                 .orElseThrow(UsuarioNaoEncontradoException::new);
     }
 
+    /** Para trocar pontos o cliente é obrigatório. A linha dele é travada até o fim da transação. */
+    private Usuario buscarUsuarioParaTrocarPontos(Integer idUsuario) {
+
+        if (idUsuario == null) {
+            throw new RecompensaSemClienteException();
+        }
+
+        return usuarioRepository.buscarParaAtualizar(idUsuario)
+                .orElseThrow(UsuarioNaoEncontradoException::new);
+    }
+
+    /** Cada recompensa deve aparecer uma única vez, com a quantidade desejada. */
+    private void validarRecompensasRepetidas(List<ItemRecompensaRequestDTO> itens) {
+
+        Set<Integer> idsRecompensas = new HashSet<>();
+
+        for (ItemRecompensaRequestDTO item : itens) {
+            if (!idsRecompensas.add(item.idRecompensa())) {
+                throw new ParametroInvalidoException("A recompensa " + item.idRecompensa()
+                        + " aparece mais de uma vez no pedido. Informe cada recompensa uma única vez, com a quantidade desejada");
+            }
+        }
+    }
+
+    /** Busca todas as recompensas de uma vez e garante que existem, estão ativas e com o produto disponível. */
+    private Map<Integer, Recompensa> buscarRecompensasDisponiveis(List<ItemRecompensaRequestDTO> itens) {
+
+        Map<Integer, Recompensa> recompensas = new HashMap<>();
+
+        if (itens.isEmpty()) {
+            return recompensas;
+        }
+
+        List<Integer> idsRecompensas = itens.stream()
+                .map(ItemRecompensaRequestDTO::idRecompensa)
+                .toList();
+
+        for (Recompensa recompensa : recompensaRepository.buscarPorIdsComProduto(idsRecompensas)) {
+            recompensas.put(recompensa.getIdRecompensa(), recompensa);
+        }
+
+        for (Integer idRecompensa : idsRecompensas) {
+            Recompensa recompensa = recompensas.get(idRecompensa);
+
+            if (recompensa == null) {
+                throw new RecompensaNaoEncontradaException();
+            }
+
+            if (!Boolean.TRUE.equals(recompensa.getAtivo())
+                    || !Boolean.TRUE.equals(recompensa.getProduto().getDisponibilidade())) {
+                throw new RecompensaIndisponivelException(recompensa.getProduto().getNome());
+            }
+        }
+
+        return recompensas;
+    }
+
+    /**
+     * Confere o saldo: pontos ganhos (fora de PENDENTE e CANCELADO) menos pontos gastos (fora de CANCELADO).
+     * Mesma regra do UsuarioService.
+     */
+    private void validarSaldo(Integer idUsuario, long pontosNecessarios) {
+
+        long ganhos = pedidoRepository.somarPontosPorUsuario(
+                idUsuario, List.of(StatusPedido.CANCELADO, StatusPedido.PENDENTE));
+        long gastos = pedidoRepository.somarPontosGastosPorUsuario(idUsuario, StatusPedido.CANCELADO);
+        long saldo = ganhos - gastos;
+
+        if (pontosNecessarios > saldo) {
+            throw new PontosInsuficientesException(saldo, pontosNecessarios);
+        }
+    }
+
     /** Cada produto deve aparecer uma única vez, com a quantidade desejada. */
     private void validarProdutosRepetidos(List<ItemPedidoRequestDTO> itens) {
 
@@ -276,6 +392,10 @@ public class PedidoService {
 
     /** Busca todos os produtos de uma vez e garante que existem e estão disponíveis. */
     private Map<Integer, Produto> buscarProdutosDisponiveis(List<ItemPedidoRequestDTO> itens) {
+
+        if (itens.isEmpty()) {
+            return new HashMap<>();
+        }
 
         List<Integer> idsProdutos = itens.stream()
                 .map(ItemPedidoRequestDTO::idProduto)

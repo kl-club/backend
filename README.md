@@ -2,7 +2,7 @@
 
 API REST do KL Club, projeto do 3º semestre de ADS. Atende três frontends: o cadastro de clientes, o totem de pedidos e o dashboard administrativo.
 
-O sistema cobre clientes (usuários), funcionários, categorias, produtos e pedidos com programa de pontos. Os pedidos incluem a criação pelo totem e, no painel administrativo, a gestão do dia, o histórico e o dashboard.
+O sistema cobre clientes (usuários), funcionários, categorias, produtos, recompensas e pedidos com programa de pontos. Os pedidos incluem a criação pelo totem e, no painel administrativo, a gestão do dia, o histórico e o dashboard.
 
 ## Tecnologias
 
@@ -26,7 +26,7 @@ A aplicação usa `spring.jpa.hibernate.ddl-auto=validate`, ou seja, não cria a
 1. Crie o banco `kl_club` com o script de criação (`db/script.sql`) e, se quiser dados de exemplo, rode depois o `db/inserts_kl_club.sql`.
 2. Crie um usuário no MySQL com as credenciais definidas em `service/src/main/resources/application.properties`.
 
-O `script.sql` começa com `DROP DATABASE`: rodá-lo de novo apaga todos os dados. O `inserts_kl_club.sql` traz um recorte do cardápio da KD Lanches para demonstração (12 categorias e 21 produtos, 3 deles indisponíveis) e cria pedidos com a data de hoje e de ontem, para o dashboard e a gestão não ficarem vazios. Nos dados de exemplo, todos os funcionários usam a senha `Senha@123`.
+O `script.sql` começa com `DROP DATABASE`: rodá-lo de novo apaga todos os dados. O `inserts_kl_club.sql` traz um recorte do cardápio da KD Lanches para demonstração (12 categorias e 21 produtos, 3 deles indisponíveis), 3 recompensas de exemplo (Suco de Laranja por 10 pontos, Bauru por 20 e Açaí na Tigela Médio por 30) e cria pedidos com a data de hoje e de ontem, para o dashboard e a gestão não ficarem vazios. Nos dados de exemplo, todos os funcionários usam a senha `Senha@123`.
 
 Para usar outro endereço de banco, defina a variável de ambiente `DB_URL`.
 
@@ -144,7 +144,7 @@ docker run --rm -p 8080:8080 -e DB_URL="jdbc:mysql://host.docker.internal:3306/k
 
 | Método | Rota | Descrição |
 |---|---|---|
-| `POST` | `/pedidos` | Cria um pedido. Recebe só os itens (`idProduto` e `quantidade`) e os dados do pedido; preço, total, pontos, status e data são calculados pela API |
+| `POST` | `/pedidos` | Cria um pedido. Recebe os itens (`idProduto` e `quantidade`), as recompensas trocadas por pontos (`idRecompensa` e `quantidade`, opcional) e os dados do pedido; preço, total, pontos, pontos gastos, status e data são calculados pela API |
 | `GET` | `/pedidos/{id}` | Busca um pedido, com cliente e itens |
 | `GET` | `/pedidos/gestao/novos` | Pedidos de hoje em `PENDENTE` ou `PAGO`, mais antigos primeiro |
 | `GET` | `/pedidos/gestao/em-preparo` | Pedidos de hoje em `EM_PREPARO`, mais antigos primeiro |
@@ -160,12 +160,27 @@ docker run --rm -p 8080:8080 -e DB_URL="jdbc:mysql://host.docker.internal:3306/k
 
 As regras completas de pedidos estão em `Especificação de Pedidos.md`.
 
+### Recompensas (troca de pontos)
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/recompensas` | Lista as recompensas, dos menores aos maiores custos, com os dados atuais do produto. Filtro opcional `ativo` (o totem usa `ativo=true`) |
+| `GET` | `/recompensas/{id}` | Busca uma recompensa |
+| `POST` | `/recompensas` | Cadastra um produto como recompensa (`idProduto` e `pontosNecessarios`). Nasce ativa; cada produto tem no máximo uma |
+| `PUT` | `/recompensas/{id}` | Atualiza o produto e o custo em pontos, sem alterar o status |
+| `PATCH` | `/recompensas/{id}/ativo` | Ativa ou desativa a recompensa |
+
+A troca em si acontece em `POST /pedidos`: o cliente informa as recompensas no campo `recompensas` do pedido.
+
 ## Regras principais
 
 - **Pedido sem cadastro:** o cliente é opcional. Pedido sem cliente não gera pontos.
 - **Status do pedido:** `PENDENTE` ou `PAGO` → `EM_PREPARO` → `PRONTO_PARA_RETIRADA` → `CONCLUIDO`. Só pedidos `PENDENTE` ou `PAGO` podem ser cancelados.
 - **Status inicial:** pedidos em `DINHEIRO` nascem `PENDENTE` (pagamento no balcão); os demais nascem `PAGO`.
-- **Pontos:** cada produto tem uma pontuação. Os pontos de um pedido contam no saldo do cliente a partir de `PAGO` e deixam de contar se ele for cancelado.
+- **Pontos ganhos:** cada produto tem uma pontuação. Os pontos de um pedido contam no saldo do cliente a partir de `PAGO` e deixam de contar se ele for cancelado.
+- **Troca de pontos:** o saldo do cliente é pontos ganhos menos pontos gastos (`GET /usuarios/{id}/pontos` e `/resumo`). Os pontos gastos ficam no pedido (`pontosGastos`) e contam desde `PENDENTE` (o pedido em dinheiro já reserva os pontos); só o cancelamento os devolve.
+- **Recompensas no pedido:** vão em `recompensas` no `POST /pedidos`, entram como itens com `recompensa: true`, preço 0 e sem gerar pontos. Exigem cliente (`idUsuario`), recompensa ativa com o produto disponível e saldo suficiente. A conferência do saldo trava a linha do cliente, então dois pedidos simultâneos não gastam o mesmo saldo duas vezes. O pedido precisa ter ao menos um item ou uma recompensa, e o mesmo produto pode entrar pago e como recompensa.
+- **Pedido de valor 0:** o pedido só com recompensas nasce sempre `PAGO`, mesmo em `DINHEIRO`.
 - **Valores do pedido:** cada item guarda o preço e a pontuação do produto no momento da compra. Mudanças posteriores no produto não alteram pedidos antigos. Os itens não podem ser alterados depois da criação.
 - **Dia do pedido:** as listas do dia e o dashboard usam o horário de São Paulo.
 - **Paginação:** `pagina` começa em 1 (padrão 1) e `tamanho` vai de 1 a 50 (padrão 10). A resposta vem em `{ conteudo, pagina, tamanho, total, totalPaginas }`.
@@ -190,13 +205,17 @@ As respostas de erro usam o formato `ProblemDetail`, com a propriedade `codigo` 
 | 400 | `DADOS_INVALIDOS` | Corpo inválido, malformado ou com valor de enum desconhecido |
 | 400 | `PARAMETRO_INVALIDO` | Parâmetro da URL ausente, com tipo errado ou fora das regras (período, paginação, datas, ordenação) |
 | 400 | `PRODUTO_REPETIDO` | O mesmo produto aparece mais de uma vez nos itens do pedido |
+| 400 | `RECOMPENSA_EXIGE_CLIENTE` | Pedido com recompensas sem `idUsuario` |
+| 400 | `PARAMETRO_INVALIDO` | Também: pedido sem itens e sem recompensas, ou a mesma recompensa repetida |
 | 401 | `CREDENCIAIS_INVALIDAS` | Email ou senha inválidos, ou funcionário desativado |
 | 401 | `SENHA_ATUAL_INVALIDA` | Senha atual errada na troca de senha |
-| 404 | `USUARIO_NAO_ENCONTRADO`, `FUNCIONARIO_NAO_ENCONTRADO`, `CATEGORIA_NAO_ENCONTRADA`, `PRODUTO_NAO_ENCONTRADO`, `PEDIDO_NAO_ENCONTRADO` | Registro inexistente |
+| 404 | `USUARIO_NAO_ENCONTRADO`, `FUNCIONARIO_NAO_ENCONTRADO`, `CATEGORIA_NAO_ENCONTRADA`, `PRODUTO_NAO_ENCONTRADO`, `PEDIDO_NAO_ENCONTRADO`, `RECOMPENSA_NAO_ENCONTRADA` | Registro inexistente |
 | 404 | `ROTA_NAO_ENCONTRADA` | Rota inexistente |
 | 405 | `METODO_NAO_PERMITIDO` | Método HTTP não aceito pela rota |
-| 409 | `USUARIO_CPF_EXISTENTE`, `USUARIO_TELEFONE_EXISTENTE`, `FUNCIONARIO_EMAIL_EXISTENTE`, `CATEGORIA_NOME_EXISTENTE`, `PRODUTO_NOME_EXISTENTE` | Valor que precisa ser único já está em uso |
+| 409 | `USUARIO_CPF_EXISTENTE`, `USUARIO_TELEFONE_EXISTENTE`, `FUNCIONARIO_EMAIL_EXISTENTE`, `CATEGORIA_NOME_EXISTENTE`, `PRODUTO_NOME_EXISTENTE`, `RECOMPENSA_JA_CADASTRADA` | Valor que precisa ser único já está em uso |
 | 409 | `PRODUTO_INDISPONIVEL` | Pedido com produto indisponível |
+| 409 | `RECOMPENSA_INDISPONIVEL` | Recompensa inativa ou com o produto indisponível |
+| 409 | `PONTOS_INSUFICIENTES` | O saldo do cliente não cobre as recompensas do pedido |
 | 409 | `TRANSICAO_INVALIDA` | Avançar ou cancelar um pedido em status que não permite |
 | 409 | `DADO_JA_CADASTRADO` | Violação de integridade no banco |
 
@@ -224,7 +243,7 @@ O código fica em `service/src/main/java/kl/club/service/`:
 - O CORS só libera origens `http://localhost`. Um ambiente publicado precisa incluir a própria origem em `CorsConfig`.
 - As senhas de funcionários são gravadas em texto puro. Não use dados reais.
 - Não há integração de pagamentos: o status inicial do pedido depende só da forma de pagamento, e o cancelamento não faz estorno.
-- O totem ainda não identifica o cliente: os pedidos dele vão sem `idUsuario` e não geram pontos.
+- Não há resgate fora do pedido: a troca de pontos só acontece dentro de `POST /pedidos`, e não existe extrato de pontos (o saldo vem da soma dos pedidos).
 - O dashboard só aceita o período `HOJE`.
 - Três erros de `/usuarios` não passam pelo tratamento padrão e saem sem `codigo`: "Informe um CPF ou telefone", "Informe pelo menos um campo para atualização" e "Pedido não encontrado para este usuário".
-- As seis services têm testes unitários (JUnit 5 + Mockito, sem banco): Pedido, Dashboard, Usuario, Produto, Categoria e Funcionario. O `contextLoads` exige MySQL. Cobertura medida pelo JaCoCo em `Service/*`: 100% das linhas e 97,9% dos branches; no projeto todo, 82% das linhas (controllers e `GlobalExceptionHandler` ainda sem teste).
+- As sete services têm testes unitários (JUnit 5 + Mockito, sem banco): Pedido, Dashboard, Usuario, Produto, Categoria, Funcionario e Recompensa. O `contextLoads` exige MySQL. Cobertura medida pelo JaCoCo em `Service/*`: 100% das linhas e 97,9% dos branches; no projeto todo, 82% das linhas (controllers e `GlobalExceptionHandler` ainda sem teste).

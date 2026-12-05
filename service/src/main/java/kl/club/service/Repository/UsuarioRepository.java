@@ -1,7 +1,9 @@
 package kl.club.service.Repository;
 
 import kl.club.service.Model.Entity.Usuario;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -29,6 +31,15 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
         WHERE u.idUsuario = :id
         """)
     Optional<Usuario> buscarPorIdComPedidos(@Param("id") Integer id);
+
+    /*
+     * Busca com trava de escrita (SELECT ... FOR UPDATE) ao trocar pontos por recompensas.
+     * Dois pedidos do mesmo cliente passam um de cada vez pela conferência do saldo,
+     * então o mesmo saldo não é gasto duas vezes.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM Usuario u WHERE u.idUsuario = :id")
+    Optional<Usuario> buscarParaAtualizar(@Param("id") Integer id);
 
 //Procura se existe algum usuario com telefone cujo id seja diferente do pesquisado
     boolean existsByTelefoneAndIdUsuarioNot(

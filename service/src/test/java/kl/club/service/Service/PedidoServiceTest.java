@@ -2,7 +2,11 @@ package kl.club.service.Service;
 
 import kl.club.service.Exception.ParametroInvalidoException;
 import kl.club.service.Exception.PedidoNaoEncontradoException;
+import kl.club.service.Exception.PontosInsuficientesException;
 import kl.club.service.Exception.ProdutoIndisponivelException;
+import kl.club.service.Exception.RecompensaIndisponivelException;
+import kl.club.service.Exception.RecompensaNaoEncontradaException;
+import kl.club.service.Exception.RecompensaSemClienteException;
 import kl.club.service.Exception.ProdutoNaoEncontradoException;
 import kl.club.service.Exception.ProdutoRepetidoException;
 import kl.club.service.Exception.TransicaoStatusInvalidaException;
@@ -14,11 +18,13 @@ import kl.club.service.Model.DTO.PedidoResponseDTO;
 import kl.club.service.Model.Entity.ItemPedido;
 import kl.club.service.Model.Entity.Pedido;
 import kl.club.service.Model.Entity.Produto;
+import kl.club.service.Model.Entity.Recompensa;
 import kl.club.service.Model.Entity.Usuario;
 import kl.club.service.Model.enums.FormaPagamento;
 import kl.club.service.Model.enums.StatusPedido;
 import kl.club.service.Repository.PedidoRepository;
 import kl.club.service.Repository.ProdutoRepository;
+import kl.club.service.Repository.RecompensaRepository;
 import kl.club.service.Repository.UsuarioRepository;
 import kl.club.service.Service.Provider.PedidoProvider;
 import org.junit.jupiter.api.Assertions;
@@ -57,6 +63,8 @@ class PedidoServiceTest {
     private ProdutoRepository produtoRepository;
     @Mock
     private UsuarioRepository usuarioRepository;
+    @Mock
+    private RecompensaRepository recompensaRepository;
     @InjectMocks
     private PedidoService pedidoService;
 
@@ -318,6 +326,236 @@ class PedidoServiceTest {
     }
 
 
+
+    @Nested
+    @DisplayName("criar() com recompensas")
+    class criarComRecompensas {
+
+        private final List<StatusPedido> statusSemPontos =
+                List.of(StatusPedido.CANCELADO, StatusPedido.PENDENTE);
+
+        private Recompensa sucoPor10Pontos() {
+            return PedidoProvider.recompensa(1, PedidoProvider.produtoDisponivel(), 10, true);
+        }
+
+        private void saldoDoCliente(Integer idUsuario, long ganhos, long gastos) {
+            Mockito.when(pedidoRepository.somarPontosPorUsuario(idUsuario, statusSemPontos)).thenReturn(ganhos);
+            Mockito.when(pedidoRepository.somarPontosGastosPorUsuario(idUsuario, StatusPedido.CANCELADO))
+                    .thenReturn(gastos);
+        }
+
+        private void salvarRetornandoOPedido() {
+            Mockito.when(pedidoRepository.save(ArgumentMatchers.any(Pedido.class)))
+                    .thenAnswer(invocacao -> invocacao.getArgument(0));
+        }
+
+        @Test
+        @DisplayName("Deve criar pedido só de recompensa com total 0, PAGO mesmo em DINHEIRO, e debitar os pontos")
+        void deveCriarPedidoSoDeRecompensaComoPago() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(7, FormaPagamento.DINHEIRO,
+                    List.of(), PedidoProvider.itemRecompensa(1, 2));
+
+            // when
+            Mockito.when(usuarioRepository.buscarParaAtualizar(7)).thenReturn(Optional.of(PedidoProvider.usuario(7)));
+            Mockito.when(recompensaRepository.buscarPorIdsComProduto(List.of(1))).thenReturn(List.of(sucoPor10Pontos()));
+            saldoDoCliente(7, 50L, 0L);
+            salvarRetornandoOPedido();
+
+            PedidoResponseDTO resultado = pedidoService.criar(request);
+
+            // then
+            Assertions.assertEquals(StatusPedido.PAGO, resultado.statusPedido());
+            Assertions.assertEquals(new BigDecimal("0.00"), resultado.valorTotal());
+            Assertions.assertEquals(0, resultado.pontosGerados());
+            Assertions.assertEquals(20, resultado.pontosGastos());
+            Assertions.assertEquals(1, resultado.itens().size());
+            Assertions.assertTrue(resultado.itens().get(0).recompensa());
+            Assertions.assertEquals(new BigDecimal("0.00"), resultado.itens().get(0).precoUnitario());
+            Assertions.assertEquals(2, resultado.itens().get(0).quantidade());
+
+            Mockito.verify(produtoRepository, Mockito.never()).findAllById(ArgumentMatchers.any());
+            Mockito.verify(usuarioRepository, Mockito.never()).findById(ArgumentMatchers.any());
+        }
+
+        @Test
+        @DisplayName("Deve criar pedido misto: só os itens pagos entram no total e nos pontos, e o mesmo produto pode ser pago e recompensa")
+        void deveCriarPedidoMisto() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(7, FormaPagamento.DINHEIRO,
+                    List.of(PedidoProvider.item(1, 1)), PedidoProvider.itemRecompensa(1, 1));
+
+            // when
+            Mockito.when(usuarioRepository.buscarParaAtualizar(7)).thenReturn(Optional.of(PedidoProvider.usuario(7)));
+            Mockito.when(produtoRepository.findAllById(List.of(1))).thenReturn(List.of(PedidoProvider.produtoDisponivel()));
+            Mockito.when(recompensaRepository.buscarPorIdsComProduto(List.of(1))).thenReturn(List.of(sucoPor10Pontos()));
+            saldoDoCliente(7, 50L, 0L);
+            salvarRetornandoOPedido();
+
+            PedidoResponseDTO resultado = pedidoService.criar(request);
+
+            // then: 1 × 12.50 pago (13 pontos) + 1 recompensa de 10 pontos
+            Assertions.assertEquals(StatusPedido.PENDENTE, resultado.statusPedido());
+            Assertions.assertEquals(new BigDecimal("12.50"), resultado.valorTotal());
+            Assertions.assertEquals(13, resultado.pontosGerados());
+            Assertions.assertEquals(10, resultado.pontosGastos());
+            Assertions.assertEquals(2, resultado.itens().size());
+            Assertions.assertFalse(resultado.itens().get(0).recompensa());
+            Assertions.assertTrue(resultado.itens().get(1).recompensa());
+        }
+
+        @Test
+        @DisplayName("Deve permitir gastar exatamente o saldo, descontando os pontos já gastos")
+        void devePermitirGastarExatamenteOSaldo() {
+            // given: saldo = 50 - 30 = 20, e a recompensa custa 2 × 10
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(7, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemRecompensa(1, 2));
+
+            // when
+            Mockito.when(usuarioRepository.buscarParaAtualizar(7)).thenReturn(Optional.of(PedidoProvider.usuario(7)));
+            Mockito.when(recompensaRepository.buscarPorIdsComProduto(List.of(1))).thenReturn(List.of(sucoPor10Pontos()));
+            saldoDoCliente(7, 50L, 30L);
+            salvarRetornandoOPedido();
+
+            PedidoResponseDTO resultado = pedidoService.criar(request);
+
+            // then
+            Assertions.assertEquals(20, resultado.pontosGastos());
+        }
+
+        @Test
+        @DisplayName("Deve lançar PontosInsuficientesException sem salvar quando o saldo não cobre")
+        void deveLancarQuandoSaldoInsuficiente() {
+            // given: saldo = 50 - 35 = 15 e a recompensa custa 20
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(7, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemRecompensa(1, 2));
+
+            // when
+            Mockito.when(usuarioRepository.buscarParaAtualizar(7)).thenReturn(Optional.of(PedidoProvider.usuario(7)));
+            Mockito.when(recompensaRepository.buscarPorIdsComProduto(List.of(1))).thenReturn(List.of(sucoPor10Pontos()));
+            saldoDoCliente(7, 50L, 35L);
+
+            PontosInsuficientesException excecao = Assertions.assertThrows(
+                    PontosInsuficientesException.class, () -> pedidoService.criar(request));
+
+            // then
+            Assertions.assertEquals("PONTOS_INSUFICIENTES", excecao.getCodigo());
+            Mockito.verify(pedidoRepository, Mockito.never()).save(ArgumentMatchers.any(Pedido.class));
+        }
+
+        @Test
+        @DisplayName("Deve lançar RecompensaSemClienteException quando o pedido não tem cliente")
+        void deveLancarSemCliente() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(null, FormaPagamento.PIX,
+                    List.of(PedidoProvider.item(1, 1)), PedidoProvider.itemRecompensa(1, 1));
+
+            // when
+            RecompensaSemClienteException excecao = Assertions.assertThrows(
+                    RecompensaSemClienteException.class, () -> pedidoService.criar(request));
+
+            // then
+            Assertions.assertEquals("RECOMPENSA_EXIGE_CLIENTE", excecao.getCodigo());
+            Mockito.verify(pedidoRepository, Mockito.never()).save(ArgumentMatchers.any(Pedido.class));
+        }
+
+        @Test
+        @DisplayName("Deve lançar UsuarioNaoEncontradoException quando o cliente da troca não existe")
+        void deveLancarQuandoClienteNaoExiste() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(99, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemRecompensa(1, 1));
+
+            // when
+            Mockito.when(usuarioRepository.buscarParaAtualizar(99)).thenReturn(Optional.empty());
+
+            // then
+            Assertions.assertThrows(UsuarioNaoEncontradoException.class, () -> pedidoService.criar(request));
+        }
+
+        @Test
+        @DisplayName("Deve lançar RecompensaNaoEncontradaException quando a recompensa não existe")
+        void deveLancarQuandoRecompensaNaoExiste() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(7, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemRecompensa(99, 1));
+
+            // when
+            Mockito.when(usuarioRepository.buscarParaAtualizar(7)).thenReturn(Optional.of(PedidoProvider.usuario(7)));
+            Mockito.when(recompensaRepository.buscarPorIdsComProduto(List.of(99))).thenReturn(List.of());
+
+            RecompensaNaoEncontradaException excecao = Assertions.assertThrows(
+                    RecompensaNaoEncontradaException.class, () -> pedidoService.criar(request));
+
+            // then
+            Assertions.assertEquals("RECOMPENSA_NAO_ENCONTRADA", excecao.getCodigo());
+        }
+
+        @Test
+        @DisplayName("Deve lançar RecompensaIndisponivelException quando a recompensa está inativa")
+        void deveLancarQuandoRecompensaInativa() {
+            // given
+            Recompensa inativa = PedidoProvider.recompensa(1, PedidoProvider.produtoDisponivel(), 10, false);
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(7, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemRecompensa(1, 1));
+
+            // when
+            Mockito.when(usuarioRepository.buscarParaAtualizar(7)).thenReturn(Optional.of(PedidoProvider.usuario(7)));
+            Mockito.when(recompensaRepository.buscarPorIdsComProduto(List.of(1))).thenReturn(List.of(inativa));
+
+            RecompensaIndisponivelException excecao = Assertions.assertThrows(
+                    RecompensaIndisponivelException.class, () -> pedidoService.criar(request));
+
+            // then
+            Assertions.assertEquals("RECOMPENSA_INDISPONIVEL", excecao.getCodigo());
+        }
+
+        @Test
+        @DisplayName("Deve lançar RecompensaIndisponivelException quando o produto da recompensa está indisponível")
+        void deveLancarQuandoProdutoDaRecompensaIndisponivel() {
+            // given
+            Recompensa recompensa = PedidoProvider.recompensa(1, PedidoProvider.produtoIndisponivel(), 10, true);
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(7, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemRecompensa(1, 1));
+
+            // when
+            Mockito.when(usuarioRepository.buscarParaAtualizar(7)).thenReturn(Optional.of(PedidoProvider.usuario(7)));
+            Mockito.when(recompensaRepository.buscarPorIdsComProduto(List.of(1))).thenReturn(List.of(recompensa));
+
+            // then
+            Assertions.assertThrows(RecompensaIndisponivelException.class, () -> pedidoService.criar(request));
+        }
+
+        @Test
+        @DisplayName("Deve lançar ParametroInvalidoException quando a mesma recompensa aparece duas vezes")
+        void deveLancarQuandoRecompensaRepetida() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(7, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemRecompensa(1, 1), PedidoProvider.itemRecompensa(1, 2));
+
+            // when
+            Mockito.when(usuarioRepository.buscarParaAtualizar(7)).thenReturn(Optional.of(PedidoProvider.usuario(7)));
+
+            // then
+            Assertions.assertThrows(ParametroInvalidoException.class, () -> pedidoService.criar(request));
+            Mockito.verify(recompensaRepository, Mockito.never()).buscarPorIdsComProduto(ArgumentMatchers.any());
+        }
+
+        @Test
+        @DisplayName("Deve lançar ParametroInvalidoException quando o pedido não tem itens nem recompensas")
+        void deveLancarQuandoPedidoVazio() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComRecompensas(7, FormaPagamento.PIX, List.of());
+
+            // when
+            ParametroInvalidoException excecao = Assertions.assertThrows(
+                    ParametroInvalidoException.class, () -> pedidoService.criar(request));
+
+            // then
+            Assertions.assertEquals("PARAMETRO_INVALIDO", excecao.getCodigo());
+            Mockito.verify(usuarioRepository, Mockito.never()).findById(ArgumentMatchers.any());
+        }
+    }
 
     @Nested
     @DisplayName("buscarPorId()")

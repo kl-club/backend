@@ -14,6 +14,8 @@ public record ItemPedidoResponseDTO(
         @Schema(description = "Pontos por unidade na hora da compra", example = "16")
         Integer pontosUnitario,
         @Schema(description = "Produto, com nome e dados atuais")
-        ProdutoResumoResponseDTO produto
+        ProdutoResumoResponseDTO produto,
+        @Schema(description = "true se o item foi trocado por pontos (preço e pontos 0)", example = "false")
+        Boolean recompensa
 ) {
 }

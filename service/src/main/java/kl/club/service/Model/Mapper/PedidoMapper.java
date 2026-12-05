@@ -35,6 +35,7 @@ public final class PedidoMapper {
                 pedido.getFormaPagamento(),
                 pedido.getValorTotal(),
                 pedido.getPontosGerados(),
+                pedido.getPontosGastos(),
                 pedido.getObservacoes(),
                 itens
         );
@@ -56,6 +57,7 @@ public final class PedidoMapper {
                 pedido.getFormaPagamento(),
                 pedido.getValorTotal(),
                 pedido.getPontosGerados(),
+                pedido.getPontosGastos(),
                 pedido.getObservacoes(),
                 toUsuarioResponse(pedido.getUsuario()),
                 itens

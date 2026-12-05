@@ -63,14 +63,20 @@ public class PedidoController {
     @Operation(
             summary = "Criar pedido",
             description = """
-                    Cria um pedido com os itens informados.
+                    Cria um pedido com os itens informados e, opcionalmente, recompensas trocadas por pontos.
 
                     Regras:
-                    - Cliente opcional (idUsuario). Pedido sem cliente não gera pontos.
-                    - De 1 a 50 itens, cada produto uma única vez, com quantidade de 1 a 99.
+                    - Cliente opcional (idUsuario). Pedido sem cliente não gera pontos e não pode ter recompensas.
+                    - Até 50 itens pagos, cada produto uma única vez, com quantidade de 1 a 99.
                     - Produtos precisam existir e estar disponíveis.
+                    - Recompensas (opcional): até 50, cada uma uma única vez, quantidade de 1 a 99. Exigem o cliente
+                      e saldo de pontos suficiente. Saem de graça (preço 0), não geram pontos e os pontos gastos
+                      são debitados no mesmo pedido (pontosGastos). A recompensa precisa estar ativa e com o produto disponível.
+                    - O pedido precisa ter ao menos um item ou uma recompensa. O mesmo produto pode entrar pago e como recompensa.
                     - Preço, total, pontos, status e data são calculados pelo back-end.
                     - PIX, CREDITO, DEBITO e VOUCHER nascem PAGO; DINHEIRO nasce PENDENTE.
+                    - Pedido com valor total 0 (só recompensas) nasce sempre PAGO.
+                    - Cancelar o pedido devolve os pontos gastos ao saldo.
                     """
     )
     @ApiResponses({
@@ -85,35 +91,43 @@ public class PedidoController {
             ),
             @ApiResponse(
                     responseCode = "400",
-                    description = "Dados inválidos, ou o mesmo produto em mais de um item",
+                    description = "Dados inválidos, produto ou recompensa repetidos, pedido vazio ou recompensa sem cliente",
                     content = @Content(
                             mediaType = "application/problem+json",
                             schema = @Schema(implementation = ErroResponseDTO.class),
                             examples = {
                                     @ExampleObject(name = "Dados inválidos", value = SwaggerExemplos.PEDIDO_DADOS_INVALIDOS),
-                                    @ExampleObject(name = "Produto repetido", value = SwaggerExemplos.PEDIDO_PRODUTO_REPETIDO)
+                                    @ExampleObject(name = "Produto repetido", value = SwaggerExemplos.PEDIDO_PRODUTO_REPETIDO),
+                                    @ExampleObject(name = "Pedido sem itens nem recompensas", value = SwaggerExemplos.PEDIDO_SEM_ITENS),
+                                    @ExampleObject(name = "Recompensa sem cliente", value = SwaggerExemplos.PEDIDO_RECOMPENSA_SEM_CLIENTE),
+                                    @ExampleObject(name = "Recompensa repetida", value = SwaggerExemplos.PEDIDO_RECOMPENSA_REPETIDA)
                             }
                     )
             ),
             @ApiResponse(
                     responseCode = "404",
-                    description = "Cliente ou produto não encontrados",
+                    description = "Cliente, produto ou recompensa não encontrados",
                     content = @Content(
                             mediaType = "application/problem+json",
                             schema = @Schema(implementation = ErroResponseDTO.class),
                             examples = {
                                     @ExampleObject(name = "Cliente não encontrado", value = SwaggerExemplos.PEDIDO_USUARIO_NAO_ENCONTRADO),
-                                    @ExampleObject(name = "Produto não encontrado", value = SwaggerExemplos.PEDIDO_PRODUTO_NAO_ENCONTRADO)
+                                    @ExampleObject(name = "Produto não encontrado", value = SwaggerExemplos.PEDIDO_PRODUTO_NAO_ENCONTRADO),
+                                    @ExampleObject(name = "Recompensa não encontrada", value = SwaggerExemplos.PEDIDO_RECOMPENSA_NAO_ENCONTRADA)
                             }
                     )
             ),
             @ApiResponse(
                     responseCode = "409",
-                    description = "Produto indisponível",
+                    description = "Produto ou recompensa indisponível, ou pontos insuficientes",
                     content = @Content(
                             mediaType = "application/problem+json",
                             schema = @Schema(implementation = ErroResponseDTO.class),
-                            examples = @ExampleObject(value = SwaggerExemplos.PEDIDO_PRODUTO_INDISPONIVEL)
+                            examples = {
+                                    @ExampleObject(name = "Produto indisponível", value = SwaggerExemplos.PEDIDO_PRODUTO_INDISPONIVEL),
+                                    @ExampleObject(name = "Recompensa indisponível", value = SwaggerExemplos.PEDIDO_RECOMPENSA_INDISPONIVEL),
+                                    @ExampleObject(name = "Pontos insuficientes", value = SwaggerExemplos.PEDIDO_PONTOS_INSUFICIENTES)
+                            }
                     )
             )
     })

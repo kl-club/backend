@@ -6,6 +6,8 @@ public record PedidoItemResumoResponseDTO(
         @Schema(description = "Nome atual do produto", example = "Bauru")
         String nome,
         @Schema(description = "Quantidade", example = "2")
-        Integer quantidade
+        Integer quantidade,
+        @Schema(description = "true se o item foi trocado por pontos", example = "false")
+        Boolean recompensa
 ) {
 }
