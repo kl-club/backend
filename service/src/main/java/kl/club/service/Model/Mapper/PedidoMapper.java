@@ -1,6 +1,7 @@
 package kl.club.service.Model.Mapper;
 
 import kl.club.service.Model.DTO.ItemPedidoResponseDTO;
+import kl.club.service.Model.DTO.PedidoComboResponseDTO;
 import kl.club.service.Model.DTO.PedidoDashboardResponseDTO;
 import kl.club.service.Model.DTO.PedidoDetalhadoResponseDTO;
 import kl.club.service.Model.DTO.PedidoHistoricoResponseDTO;
@@ -37,7 +38,8 @@ public final class PedidoMapper {
                 pedido.getPontosGerados(),
                 pedido.getPontosGastos(),
                 pedido.getObservacoes(),
-                itens
+                itens,
+                toCombos(pedido)
         );
     }
 
@@ -60,7 +62,8 @@ public final class PedidoMapper {
                 pedido.getPontosGastos(),
                 pedido.getObservacoes(),
                 toUsuarioResponse(pedido.getUsuario()),
-                itens
+                itens,
+                toCombos(pedido)
         );
     }
 
@@ -81,7 +84,8 @@ public final class PedidoMapper {
                 itens,
                 pedido.getFormaPagamento(),
                 pedido.getValorTotal(),
-                pedido.getPontosGerados()
+                pedido.getPontosGerados(),
+                toCombos(pedido)
         );
     }
 
@@ -100,7 +104,8 @@ public final class PedidoMapper {
                 itens,
                 pedido.getFormaPagamento(),
                 pedido.getValorTotal(),
-                pedido.getPontosGerados()
+                pedido.getPontosGerados(),
+                toCombos(pedido)
         );
     }
 
@@ -117,6 +122,13 @@ public final class PedidoMapper {
         pedido.setObservacoes(dto.observacoes() == null || dto.observacoes().isBlank() ? null : dto.observacoes());
 
         return pedido;
+    }
+
+    private static List<PedidoComboResponseDTO> toCombos(Pedido pedido) {
+        return pedido.getCombos()
+                .stream()
+                .map(ComboMapper::toPedidoComboResponse)
+                .toList();
     }
 
     private static PedidoUsuarioResponseDTO toUsuarioResponse(Usuario usuario) {

@@ -1,9 +1,12 @@
 package kl.club.service.Service.Provider;
 
 import kl.club.service.Model.DTO.HistoricoFiltroDTO;
+import kl.club.service.Model.DTO.ItemComboRequestDTO;
 import kl.club.service.Model.DTO.ItemPedidoRequestDTO;
 import kl.club.service.Model.DTO.ItemRecompensaRequestDTO;
 import kl.club.service.Model.DTO.PedidoRequestDTO;
+import kl.club.service.Model.Entity.Combo;
+import kl.club.service.Model.Entity.ComboProduto;
 import kl.club.service.Model.Entity.Pedido;
 import kl.club.service.Model.Entity.Produto;
 import kl.club.service.Model.Entity.Recompensa;
@@ -76,7 +79,7 @@ public final class PedidoProvider {
 
     public static PedidoRequestDTO request(Integer idUsuario, FormaPagamento formaPagamento, String observacoes,
                                            ItemPedidoRequestDTO... itens) {
-        return new PedidoRequestDTO(idUsuario, Modalidade.LOCAL, formaPagamento, observacoes, List.of(itens), null);
+        return new PedidoRequestDTO(idUsuario, Modalidade.LOCAL, formaPagamento, observacoes, List.of(itens), null, null);
     }
 
     public static ItemRecompensaRequestDTO itemRecompensa(Integer idRecompensa, Integer quantidade) {
@@ -87,7 +90,36 @@ public final class PedidoProvider {
     public static PedidoRequestDTO requestComRecompensas(Integer idUsuario, FormaPagamento formaPagamento,
                                                          List<ItemPedidoRequestDTO> itens,
                                                          ItemRecompensaRequestDTO... recompensas) {
-        return new PedidoRequestDTO(idUsuario, Modalidade.LOCAL, formaPagamento, null, itens, List.of(recompensas));
+        return new PedidoRequestDTO(idUsuario, Modalidade.LOCAL, formaPagamento, null, itens, List.of(recompensas), null);
+    }
+
+    public static ItemComboRequestDTO itemCombo(Integer idCombo, Integer quantidade) {
+        return new ItemComboRequestDTO(idCombo, quantidade);
+    }
+
+    /** Pedido com itens avulsos (pode ser lista vazia) e combos. */
+    public static PedidoRequestDTO requestComCombos(Integer idUsuario, FormaPagamento formaPagamento,
+                                                    List<ItemPedidoRequestDTO> itens, ItemComboRequestDTO... combos) {
+        return new PedidoRequestDTO(idUsuario, Modalidade.LOCAL, formaPagamento, null, itens, null, List.of(combos));
+    }
+
+    /** Combo ativo, com o preço e os pontos informados, sem produtos. */
+    public static Combo combo(Integer id, String preco, Integer pontos, Boolean ativo) {
+        Combo combo = new Combo();
+        combo.setIdCombo(id);
+        combo.setNome("Combo " + id);
+        combo.setPreco(new BigDecimal(preco));
+        combo.setPontuacao(pontos);
+        combo.setAtivo(ativo);
+        return combo;
+    }
+
+    public static Combo comboCom(Combo combo, Produto produto, Integer quantidade) {
+        ComboProduto item = new ComboProduto();
+        item.setProduto(produto);
+        item.setQuantidade(quantidade);
+        combo.adicionarProduto(item);
+        return combo;
     }
 
     /** Recompensa de um produto: ativa, ou não, com o custo em pontos informado. */

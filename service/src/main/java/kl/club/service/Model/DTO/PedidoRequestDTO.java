@@ -31,12 +31,16 @@ public record PedidoRequestDTO(
         @Size(max = 500, message = "As observações devem ter no máximo 500 caracteres")
         String observacoes,
 
-        @Schema(description = "Até 50 itens pagos, cada produto uma única vez. Pode ser vazio se houver recompensas; o pedido precisa ter ao menos um item ou uma recompensa")
+        @Schema(description = "Até 50 itens pagos, cada produto uma única vez. Pode ser vazio se houver combos ou recompensas")
         @Size(max = 50, message = "O pedido deve ter no máximo 50 itens")
         List<@NotNull(message = "O item é obrigatório") @Valid ItemPedidoRequestDTO> itens,
 
         @Schema(description = "Até 50 recompensas trocadas por pontos, cada recompensa uma única vez (opcional). Exige o cliente (idUsuario) e saldo suficiente. Saem de graça e não geram pontos")
         @Size(max = 50, message = "O pedido deve ter no máximo 50 recompensas")
-        List<@NotNull(message = "A recompensa é obrigatória") @Valid ItemRecompensaRequestDTO> recompensas
+        List<@NotNull(message = "A recompensa é obrigatória") @Valid ItemRecompensaRequestDTO> recompensas,
+
+        @Schema(description = "Até 50 combos, cada um uma única vez (opcional). O pedido precisa ter ao menos um item, um combo ou uma recompensa")
+        @Size(max = 50, message = "O pedido deve ter no máximo 50 combos")
+        List<@NotNull(message = "O combo é obrigatório") @Valid ItemComboRequestDTO> combos
 ) {
 }

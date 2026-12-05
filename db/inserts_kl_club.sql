@@ -125,6 +125,19 @@ INSERT INTO recompensa (fk_produto, pontos_necessarios, ativo) VALUES
 (18, 20, 1),
 (9, 30, 1);
 
+-- Combos de exemplo, numa categoria própria. Nenhum pedido do seed tem combo
+INSERT INTO categoria (nome, ativo) VALUES ('Combos', 1);
+
+INSERT INTO combo (fk_categoria, nome, descricao, imagem, preco, pontuacao, ativo) VALUES
+(LAST_INSERT_ID(), 'Combo Lanche e Suco', 'Bauru com suco de maracujá.', NULL, 20.00, 22, 1),
+(LAST_INSERT_ID(), 'Combo Dupla de Tapiocas', 'Duas tapiocas salgadas: presunto e queijo e frango com queijo.', NULL, 20.00, 22, 1);
+
+INSERT INTO combo_produto (fk_combo, fk_produto, quantidade) VALUES
+(1, 18, 1),
+(1, 2, 1),
+(2, 13, 1),
+(2, 14, 1);
+
 -- Funcionários (senha de todos: Senha@123, em texto puro por decisão do projeto)
 INSERT INTO funcionario (nome, email, senha, ativo, nivel) VALUES
 ('Juliana Ribeiro', 'juliana.ribeiro@klclub.com.br', 'Senha@123', 1, 'ADMINISTRADOR'),

@@ -15,6 +15,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import kl.club.service.Model.enums.FormaPagamento;
+import org.hibernate.annotations.BatchSize;
 import kl.club.service.Model.enums.Modalidade;
 import kl.club.service.Model.enums.StatusPedido;
 
@@ -69,6 +70,12 @@ public class Pedido {
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("idItemPedido ASC")
     private List<ItemPedido> itens = new ArrayList<>();
+
+    // Carregados em lote: fazer JOIN FETCH de itens e combos na mesma consulta não é possível
+    @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("idPedidoCombo ASC")
+    @BatchSize(size = 100)
+    private List<PedidoCombo> combos = new ArrayList<>();
 
     public Pedido() {
     }
@@ -148,6 +155,19 @@ public class Pedido {
 
     public void setPontosGerados(Integer pontosGerados) {
         this.pontosGerados = pontosGerados;
+    }
+
+    public void adicionarCombo(PedidoCombo combo) {
+        combo.setPedido(this);
+        combos.add(combo);
+    }
+
+    public List<PedidoCombo> getCombos() {
+        return combos;
+    }
+
+    public void setCombos(List<PedidoCombo> combos) {
+        this.combos = combos;
     }
 
     public Integer getPontosGastos() {

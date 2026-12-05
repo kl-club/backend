@@ -30,6 +30,8 @@ public record PedidoDetalhadoResponseDTO(
         @Schema(description = "Observações do cliente; pode vir null", example = "Sem cebola, por favor.")
         String observacoes,
         @Schema(description = "Itens do pedido")
-        List<ItemPedidoResponseDTO> itens
+        List<ItemPedidoResponseDTO> itens,
+        @Schema(description = "Combos do pedido; lista vazia se não houver")
+        List<PedidoComboResponseDTO> combos
 ) {
 }

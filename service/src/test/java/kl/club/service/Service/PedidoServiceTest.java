@@ -1,5 +1,8 @@
 package kl.club.service.Service;
 
+import kl.club.service.Exception.ComboIndisponivelException;
+import kl.club.service.Exception.ComboInvalidoException;
+import kl.club.service.Exception.ComboNaoEncontradoException;
 import kl.club.service.Exception.ParametroInvalidoException;
 import kl.club.service.Exception.PedidoNaoEncontradoException;
 import kl.club.service.Exception.PontosInsuficientesException;
@@ -15,6 +18,7 @@ import kl.club.service.Model.DTO.PaginaResponseDTO;
 import kl.club.service.Model.DTO.PedidoHistoricoResponseDTO;
 import kl.club.service.Model.DTO.PedidoRequestDTO;
 import kl.club.service.Model.DTO.PedidoResponseDTO;
+import kl.club.service.Model.Entity.Combo;
 import kl.club.service.Model.Entity.ItemPedido;
 import kl.club.service.Model.Entity.Pedido;
 import kl.club.service.Model.Entity.Produto;
@@ -22,6 +26,7 @@ import kl.club.service.Model.Entity.Recompensa;
 import kl.club.service.Model.Entity.Usuario;
 import kl.club.service.Model.enums.FormaPagamento;
 import kl.club.service.Model.enums.StatusPedido;
+import kl.club.service.Repository.ComboRepository;
 import kl.club.service.Repository.PedidoRepository;
 import kl.club.service.Repository.ProdutoRepository;
 import kl.club.service.Repository.RecompensaRepository;
@@ -65,6 +70,8 @@ class PedidoServiceTest {
     private UsuarioRepository usuarioRepository;
     @Mock
     private RecompensaRepository recompensaRepository;
+    @Mock
+    private ComboRepository comboRepository;
     @InjectMocks
     private PedidoService pedidoService;
 
@@ -554,6 +561,106 @@ class PedidoServiceTest {
             // then
             Assertions.assertEquals("PARAMETRO_INVALIDO", excecao.getCodigo());
             Mockito.verify(usuarioRepository, Mockito.never()).findById(ArgumentMatchers.any());
+        }
+    }
+
+    @Nested
+    @DisplayName("criar() com combos")
+    class criarComCombos {
+
+        private Combo lancheCom2Sucos() {
+            return PedidoProvider.comboCom(PedidoProvider.combo(1, "20.00", 22, true),
+                    PedidoProvider.produtoDisponivel(), 2);
+        }
+
+        @Test
+        @DisplayName("Deve somar o preço e os pontos do combo e copiar a composição")
+        void deveCriarComCombo() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComCombos(7, FormaPagamento.PIX,
+                    List.of(PedidoProvider.item(1, 1)), PedidoProvider.itemCombo(1, 2));
+
+            // when
+            Mockito.when(usuarioRepository.findById(7)).thenReturn(Optional.of(PedidoProvider.usuario(7)));
+            Mockito.when(produtoRepository.findAllById(List.of(1))).thenReturn(List.of(PedidoProvider.produtoDisponivel()));
+            Mockito.when(comboRepository.findAllById(List.of(1))).thenReturn(List.of(lancheCom2Sucos()));
+            Mockito.when(pedidoRepository.save(ArgumentMatchers.any(Pedido.class)))
+                    .thenAnswer(invocacao -> invocacao.getArgument(0));
+
+            PedidoResponseDTO resultado = pedidoService.criar(request);
+
+            // then: 12.50 avulso + 2 × 20.00 e 13 + 2 × 22 pontos
+            Assertions.assertEquals(new BigDecimal("52.50"), resultado.valorTotal());
+            Assertions.assertEquals(57, resultado.pontosGerados());
+            Assertions.assertEquals(1, resultado.itens().size());
+            Assertions.assertEquals(1, resultado.combos().size());
+            Assertions.assertEquals(new BigDecimal("40.00"), resultado.combos().get(0).valorTotal());
+            Assertions.assertEquals(2, resultado.combos().get(0).produtos().get(0).quantidade());
+        }
+
+        @Test
+        @DisplayName("Deve criar pedido só com combo, sem cliente e sem pontos")
+        void deveCriarSoComComboSemCliente() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComCombos(null, FormaPagamento.DINHEIRO,
+                    List.of(), PedidoProvider.itemCombo(1, 1));
+
+            // when
+            Mockito.when(comboRepository.findAllById(List.of(1))).thenReturn(List.of(lancheCom2Sucos()));
+            Mockito.when(pedidoRepository.save(ArgumentMatchers.any(Pedido.class)))
+                    .thenAnswer(invocacao -> invocacao.getArgument(0));
+
+            PedidoResponseDTO resultado = pedidoService.criar(request);
+
+            // then
+            Assertions.assertEquals(0, resultado.pontosGerados());
+            Assertions.assertEquals(StatusPedido.PENDENTE, resultado.statusPedido());
+            Assertions.assertTrue(resultado.itens().isEmpty());
+        }
+
+        @Test
+        @DisplayName("Deve lançar ComboIndisponivelException para combo inativo ou com produto indisponível")
+        void deveLancarQuandoIndisponivel() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComCombos(null, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemCombo(1, 1));
+            Combo inativo = PedidoProvider.combo(1, "20.00", 22, false);
+            Combo semProduto = PedidoProvider.comboCom(PedidoProvider.combo(1, "20.00", 22, true),
+                    PedidoProvider.produtoIndisponivel(), 2);
+            Mockito.when(comboRepository.findAllById(List.of(1)))
+                    .thenReturn(List.of(inativo))
+                    .thenReturn(List.of(semProduto));
+
+            // then
+            ComboIndisponivelException excecao = Assertions.assertThrows(
+                    ComboIndisponivelException.class, () -> pedidoService.criar(request));
+            Assertions.assertEquals("COMBO_INDISPONIVEL", excecao.getCodigo());
+            Assertions.assertThrows(ComboIndisponivelException.class, () -> pedidoService.criar(request));
+            Mockito.verify(pedidoRepository, Mockito.never()).save(ArgumentMatchers.any(Pedido.class));
+        }
+
+        @Test
+        @DisplayName("Deve lançar ComboNaoEncontradoException quando o combo não existe")
+        void deveLancarQuandoNaoExiste() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComCombos(null, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemCombo(99, 1));
+            Mockito.when(comboRepository.findAllById(List.of(99))).thenReturn(List.of());
+
+            // then
+            Assertions.assertThrows(ComboNaoEncontradoException.class, () -> pedidoService.criar(request));
+        }
+
+        @Test
+        @DisplayName("Deve lançar ComboInvalidoException quando o mesmo combo aparece duas vezes")
+        void deveLancarQuandoRepetido() {
+            // given
+            PedidoRequestDTO request = PedidoProvider.requestComCombos(null, FormaPagamento.PIX,
+                    List.of(), PedidoProvider.itemCombo(1, 1), PedidoProvider.itemCombo(1, 2));
+
+            // then
+            Assertions.assertThrows(ComboInvalidoException.class, () -> pedidoService.criar(request));
+            Mockito.verify(comboRepository, Mockito.never()).findAllById(ArgumentMatchers.any());
         }
     }
 

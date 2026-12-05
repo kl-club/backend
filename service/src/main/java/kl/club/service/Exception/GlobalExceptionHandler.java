@@ -33,7 +33,8 @@ public class GlobalExceptionHandler {
             FuncionarioEmailExistenteException.class, CategoriaNomeExistenteException.class,
             ProdutoNomeExistenteException.class, ProdutoIndisponivelException.class,
             TransicaoStatusInvalidaException.class, RecompensaIndisponivelException.class,
-            RecompensaProdutoExistenteException.class, PontosInsuficientesException.class})
+            RecompensaProdutoExistenteException.class, PontosInsuficientesException.class,
+            ComboIndisponivelException.class, ComboNomeExistenteException.class})
     public ProblemDetail handleConflito(NegocioException exception) {
         return erro(HttpStatus.CONFLICT, exception);
     }
@@ -45,13 +46,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({UsuarioNaoEncontradoException.class, PedidoNaoEncontradoException.class,
             FuncionarioNaoEncontradoException.class, CategoriaNaoEncontradaException.class,
-            ProdutoNaoEncontradoException.class, RecompensaNaoEncontradaException.class})
+            ProdutoNaoEncontradoException.class, RecompensaNaoEncontradaException.class,
+            ComboNaoEncontradoException.class})
     public ProblemDetail handleNaoEncontrado(NegocioException exception) {
         return erro(HttpStatus.NOT_FOUND, exception);
     }
 
     @ExceptionHandler({ProdutoRepetidoException.class, ParametroInvalidoException.class,
-            RecompensaSemClienteException.class})
+            RecompensaSemClienteException.class, ComboInvalidoException.class})
     public ProblemDetail handleRequisicaoInvalida(NegocioException exception) {
         return erro(HttpStatus.BAD_REQUEST, exception);
     }

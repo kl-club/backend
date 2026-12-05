@@ -477,7 +477,7 @@ public final class SwaggerExemplos {
             {
               "title": "Bad Request",
               "status": 400,
-              "detail": "O pedido deve ter pelo menos 1 item ou 1 recompensa",
+              "detail": "O pedido deve ter pelo menos 1 item, 1 combo ou 1 recompensa",
               "instance": "/pedidos",
               "codigo": "PARAMETRO_INVALIDO"
             }
@@ -530,6 +530,103 @@ public final class SwaggerExemplos {
               "detail": "Pontos insuficientes: o saldo é de 10 e as recompensas custam 20",
               "instance": "/pedidos",
               "codigo": "PONTOS_INSUFICIENTES"
+            }
+            """;
+
+    // ---------------------------------------------------------------------
+    // Combos
+    // ---------------------------------------------------------------------
+
+    public static final String COMBO_DADOS_INVALIDOS = """
+            {
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "Dados inválidos",
+              "instance": "/combos",
+              "codigo": "DADOS_INVALIDOS",
+              "erros": {
+                "preco": "O preço deve ser maior que zero"
+              }
+            }
+            """;
+
+    public static final String COMBO_COMPOSICAO_INVALIDA = """
+            {
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "O combo deve ter pelo menos 2 unidades",
+              "instance": "/combos",
+              "codigo": "COMBO_INVALIDO"
+            }
+            """;
+
+    public static final String COMBO_NAO_ENCONTRADO = """
+            {
+              "title": "Not Found",
+              "status": 404,
+              "detail": "Combo não encontrado",
+              "instance": "/combos/999",
+              "codigo": "COMBO_NAO_ENCONTRADO"
+            }
+            """;
+
+    public static final String COMBO_PRODUTO_NAO_ENCONTRADO = """
+            {
+              "title": "Not Found",
+              "status": 404,
+              "detail": "Produto 999 não encontrado",
+              "instance": "/combos",
+              "codigo": "PRODUTO_NAO_ENCONTRADO"
+            }
+            """;
+
+    public static final String COMBO_CATEGORIA_NAO_ENCONTRADA = """
+            {
+              "title": "Not Found",
+              "status": 404,
+              "detail": "Categoria não encontrada",
+              "instance": "/combos",
+              "codigo": "CATEGORIA_NAO_ENCONTRADA"
+            }
+            """;
+
+    public static final String COMBO_NOME_EXISTENTE = """
+            {
+              "title": "Conflict",
+              "status": 409,
+              "detail": "Já existe um combo com esse nome",
+              "instance": "/combos",
+              "codigo": "COMBO_NOME_EXISTENTE"
+            }
+            """;
+
+    public static final String PEDIDO_COMBO_REPETIDO = """
+            {
+              "title": "Bad Request",
+              "status": 400,
+              "detail": "O combo 1 aparece mais de uma vez no pedido. Informe cada combo uma única vez, com a quantidade desejada",
+              "instance": "/pedidos",
+              "codigo": "COMBO_INVALIDO"
+            }
+            """;
+
+    public static final String PEDIDO_COMBO_NAO_ENCONTRADO = """
+            {
+              "title": "Not Found",
+              "status": 404,
+              "detail": "Combo não encontrado",
+              "instance": "/pedidos",
+              "codigo": "COMBO_NAO_ENCONTRADO"
+            }
+            """;
+
+    public static final String PEDIDO_COMBO_INDISPONIVEL = """
+            {
+              "title": "Conflict",
+              "status": 409,
+              "detail": "O combo Combo Lanche e Suco está indisponível",
+              "instance": "/pedidos",
+              "codigo": "COMBO_INDISPONIVEL"
             }
             """;
 }
