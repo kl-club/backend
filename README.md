@@ -2,7 +2,7 @@
 
 API REST do KL Club, projeto do 3º semestre de ADS. Atende três frontends: o cadastro de clientes, o totem de pedidos e o dashboard administrativo.
 
-O sistema cobre clientes (usuários), funcionários, categorias, produtos, recompensas e pedidos com programa de pontos. Os pedidos incluem a criação pelo totem e, no painel administrativo, a gestão do dia, o histórico e o dashboard.
+O sistema cobre clientes (usuários), funcionários, categorias, produtos, combos, recompensas e pedidos com programa de pontos. Os pedidos incluem a criação pelo totem e, no painel administrativo, a gestão do dia, o histórico e o dashboard.
 
 ## Tecnologias
 
@@ -26,7 +26,7 @@ A aplicação usa `spring.jpa.hibernate.ddl-auto=validate`, ou seja, não cria a
 1. Crie o banco `kl_club` com o script de criação (`db/script.sql`) e, se quiser dados de exemplo, rode depois o `db/inserts_kl_club.sql`.
 2. Crie um usuário no MySQL com as credenciais definidas em `service/src/main/resources/application.properties`.
 
-O `script.sql` começa com `DROP DATABASE`: rodá-lo de novo apaga todos os dados. O `inserts_kl_club.sql` traz um recorte do cardápio da KD Lanches para demonstração (12 categorias e 21 produtos, 3 deles indisponíveis), 3 recompensas de exemplo (Suco de Laranja por 10 pontos, Bauru por 20 e Açaí na Tigela Médio por 30) e cria pedidos com a data de hoje e de ontem, para o dashboard e a gestão não ficarem vazios. Nos dados de exemplo, todos os funcionários usam a senha `Senha@123`.
+O `script.sql` começa com `DROP DATABASE`: rodá-lo de novo apaga todos os dados. O `inserts_kl_club.sql` traz um recorte do cardápio da KD Lanches para demonstração (12 categorias do cardápio e 21 produtos, 3 deles indisponíveis, mais a categoria `Combos` com 2 combos de exemplo), 3 recompensas de exemplo (Suco de Laranja por 10 pontos, Bauru por 20 e Açaí na Tigela Médio por 30) e cria pedidos com a data de hoje e de ontem, para o dashboard e a gestão não ficarem vazios. Nos dados de exemplo, todos os funcionários usam a senha `Senha@123`.
 
 Para usar outro endereço de banco, defina a variável de ambiente `DB_URL`.
 
@@ -98,7 +98,20 @@ docker compose exec mysql sh -c "mysql -unewuser -p1234 --default-character-set=
 docker compose up -d --build
 ```
 
-A migração pode ser rodada mais de uma vez e não cria recompensas (cadastre-as em `POST /recompensas`). Para um MySQL fora do Docker, rode o mesmo arquivo com o cliente `mysql`. Se os dados não importam, `docker compose down -v` e subir de novo também resolve.
+A migração pode ser rodada mais de uma vez e não cria recompensas (cadastre-as em `POST /recompensas`).
+
+#### Atualizando um banco criado antes dos combos
+
+O sintoma é o mesmo (`Schema-validation: missing table [combo]`). Se o banco também não tem a troca de pontos, rode antes os comandos acima.
+
+```bash
+docker compose up -d mysql
+docker compose cp db/migracoes/2026-12-combos.sql mysql:/tmp/combos.sql
+docker compose exec mysql sh -c "mysql -unewuser -p1234 --default-character-set=utf8mb4 kl_club < /tmp/combos.sql"
+docker compose up -d --build
+```
+
+Não cria combos de exemplo. Para um MySQL fora do Docker, rode o mesmo arquivo com o cliente `mysql`. Se os dados não importam, `docker compose down -v` e subir de novo também resolve.
 
 Para rodar só a imagem da API, contra um MySQL fora do Docker:
 
@@ -159,7 +172,7 @@ docker run --rm -p 8080:8080 -e DB_URL="jdbc:mysql://host.docker.internal:3306/k
 
 | Método | Rota | Descrição |
 |---|---|---|
-| `POST` | `/pedidos` | Cria um pedido. Recebe os itens (`idProduto` e `quantidade`), as recompensas trocadas por pontos (`idRecompensa` e `quantidade`, opcional) e os dados do pedido; preço, total, pontos, pontos gastos, status e data são calculados pela API |
+| `POST` | `/pedidos` | Cria um pedido. Recebe os itens (`idProduto` e `quantidade`), os combos (`idCombo` e `quantidade`, opcional), as recompensas trocadas por pontos (`idRecompensa` e `quantidade`, opcional) e os dados do pedido; preço, total, pontos, pontos gastos, status e data são calculados pela API |
 | `GET` | `/pedidos/{id}` | Busca um pedido, com cliente e itens |
 | `GET` | `/pedidos/gestao/novos` | Pedidos de hoje em `PENDENTE` ou `PAGO`, mais antigos primeiro |
 | `GET` | `/pedidos/gestao/em-preparo` | Pedidos de hoje em `EM_PREPARO`, mais antigos primeiro |
@@ -171,9 +184,26 @@ docker run --rm -p 8080:8080 -e DB_URL="jdbc:mysql://host.docker.internal:3306/k
 | `GET` | `/pedidos/dashboard/kpis` | Faturamento, pedidos, ticket médio e clientes atendidos do dia |
 | `GET` | `/pedidos/dashboard/tabela` | Pedidos do dia, paginados, inclusive os cancelados |
 | `GET` | `/pedidos/dashboard/pagamentos` | Valor e percentual de cada forma de pagamento no dia |
-| `GET` | `/pedidos/dashboard/produtos-mais-vendidos` | Os 5 produtos mais vendidos no dia |
+| `GET` | `/pedidos/dashboard/produtos-mais-vendidos` | Os 5 mais vendidos no dia, entre produtos e combos (`tipo`: `PRODUTO` ou `COMBO`; no combo, `idProduto` vem `null` e `idCombo` preenchido) |
 
 As regras completas de pedidos estão em `Especificação de Pedidos.md`.
+
+### Combos
+
+Pacote de produtos com preço e pontos próprios, definidos pelo admin.
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/combos` | Lista por nome, com categoria e produtos. Filtros opcionais `categoria` e `ativo` |
+| `GET` | `/combos/{id}` | Busca um combo |
+| `POST` | `/combos` | Cadastra: `nome`, `idCategoria`, `preco`, `pontuacao`, `descricao` e `imagem` (opcionais) e `produtos` (`idProduto` e `quantidade`). Nasce ativo |
+| `PUT` | `/combos/{id}` | Atualiza os dados e a composição, sem alterar o status |
+| `PATCH` | `/combos/{id}/ativo` | Ativa ou desativa (não há exclusão) |
+
+- Nome único entre os combos. Preço maior que zero e pontos zero ou mais, sem comparação com a soma dos produtos.
+- Até 50 produtos, cada um uma vez, com quantidade de 1 a 99, somando pelo menos 2 unidades.
+- `disponivel` é `true` só com o combo ativo e todos os produtos disponíveis. O `POST /pedidos` recusa o combo indisponível. A categoria inativa não bloqueia a venda.
+- No pedido, o combo vai em `combos` e volta como linha própria (não vira item), com a cópia do nome, do preço, dos pontos e dos produtos da compra. Todas as rotas que devolvem pedidos trazem `combos`. O combo não é trocado por pontos.
 
 ### Recompensas (troca de pontos)
 
@@ -194,7 +224,7 @@ A troca em si acontece em `POST /pedidos`: o cliente informa as recompensas no c
 - **Status inicial:** pedidos em `DINHEIRO` nascem `PENDENTE` (pagamento no balcão); os demais nascem `PAGO`.
 - **Pontos ganhos:** cada produto tem uma pontuação. Os pontos de um pedido contam no saldo do cliente a partir de `PAGO` e deixam de contar se ele for cancelado.
 - **Troca de pontos:** o saldo do cliente é pontos ganhos menos pontos gastos (`GET /usuarios/{id}/pontos` e `/resumo`). Os pontos gastos ficam no pedido (`pontosGastos`) e contam desde `PENDENTE` (o pedido em dinheiro já reserva os pontos); só o cancelamento os devolve.
-- **Recompensas no pedido:** vão em `recompensas` no `POST /pedidos`, entram como itens com `recompensa: true`, preço 0 e sem gerar pontos. Exigem cliente (`idUsuario`), recompensa ativa com o produto disponível e saldo suficiente. A conferência do saldo trava a linha do cliente, então dois pedidos simultâneos não gastam o mesmo saldo duas vezes. O pedido precisa ter ao menos um item ou uma recompensa, e o mesmo produto pode entrar pago e como recompensa.
+- **Recompensas no pedido:** vão em `recompensas` no `POST /pedidos`, entram como itens com `recompensa: true`, preço 0 e sem gerar pontos. Exigem cliente (`idUsuario`), recompensa ativa com o produto disponível e saldo suficiente. A conferência do saldo trava a linha do cliente, então dois pedidos simultâneos não gastam o mesmo saldo duas vezes. O pedido precisa ter ao menos um item, um combo ou uma recompensa, e o mesmo produto pode entrar pago e como recompensa.
 - **Pedido de valor 0:** o pedido só com recompensas nasce sempre `PAGO`, mesmo em `DINHEIRO`.
 - **Valores do pedido:** cada item guarda o preço e a pontuação do produto no momento da compra. Mudanças posteriores no produto não alteram pedidos antigos. Os itens não podem ser alterados depois da criação.
 - **Dia do pedido:** as listas do dia e o dashboard usam o horário de São Paulo.
@@ -221,15 +251,17 @@ As respostas de erro usam o formato `ProblemDetail`, com a propriedade `codigo` 
 | 400 | `PARAMETRO_INVALIDO` | Parâmetro da URL ausente, com tipo errado ou fora das regras (período, paginação, datas, ordenação) |
 | 400 | `PRODUTO_REPETIDO` | O mesmo produto aparece mais de uma vez nos itens do pedido |
 | 400 | `RECOMPENSA_EXIGE_CLIENTE` | Pedido com recompensas sem `idUsuario` |
-| 400 | `PARAMETRO_INVALIDO` | Também: pedido sem itens e sem recompensas, ou a mesma recompensa repetida |
+| 400 | `PARAMETRO_INVALIDO` | Também: pedido sem itens, combos nem recompensas, ou a mesma recompensa repetida |
+| 400 | `COMBO_INVALIDO` | Combo com produto repetido ou menos de 2 unidades, ou o mesmo combo duas vezes no pedido |
 | 401 | `CREDENCIAIS_INVALIDAS` | Email ou senha inválidos, ou funcionário desativado |
 | 401 | `SENHA_ATUAL_INVALIDA` | Senha atual errada na troca de senha |
-| 404 | `USUARIO_NAO_ENCONTRADO`, `FUNCIONARIO_NAO_ENCONTRADO`, `CATEGORIA_NAO_ENCONTRADA`, `PRODUTO_NAO_ENCONTRADO`, `PEDIDO_NAO_ENCONTRADO`, `RECOMPENSA_NAO_ENCONTRADA` | Registro inexistente |
+| 404 | `USUARIO_NAO_ENCONTRADO`, `FUNCIONARIO_NAO_ENCONTRADO`, `CATEGORIA_NAO_ENCONTRADA`, `PRODUTO_NAO_ENCONTRADO`, `PEDIDO_NAO_ENCONTRADO`, `RECOMPENSA_NAO_ENCONTRADA`, `COMBO_NAO_ENCONTRADO` | Registro inexistente |
 | 404 | `ROTA_NAO_ENCONTRADA` | Rota inexistente |
 | 405 | `METODO_NAO_PERMITIDO` | Método HTTP não aceito pela rota |
-| 409 | `USUARIO_CPF_EXISTENTE`, `USUARIO_TELEFONE_EXISTENTE`, `FUNCIONARIO_EMAIL_EXISTENTE`, `CATEGORIA_NOME_EXISTENTE`, `PRODUTO_NOME_EXISTENTE`, `RECOMPENSA_JA_CADASTRADA` | Valor que precisa ser único já está em uso |
+| 409 | `USUARIO_CPF_EXISTENTE`, `USUARIO_TELEFONE_EXISTENTE`, `FUNCIONARIO_EMAIL_EXISTENTE`, `CATEGORIA_NOME_EXISTENTE`, `PRODUTO_NOME_EXISTENTE`, `RECOMPENSA_JA_CADASTRADA`, `COMBO_NOME_EXISTENTE` | Valor que precisa ser único já está em uso |
 | 409 | `PRODUTO_INDISPONIVEL` | Pedido com produto indisponível |
 | 409 | `RECOMPENSA_INDISPONIVEL` | Recompensa inativa ou com o produto indisponível |
+| 409 | `COMBO_INDISPONIVEL` | Combo inativo ou com algum produto indisponível |
 | 409 | `PONTOS_INSUFICIENTES` | O saldo do cliente não cobre as recompensas do pedido |
 | 409 | `TRANSICAO_INVALIDA` | Avançar ou cancelar um pedido em status que não permite |
 | 409 | `DADO_JA_CADASTRADO` | Violação de integridade no banco |
@@ -258,7 +290,8 @@ O código fica em `service/src/main/java/kl/club/service/`:
 - O CORS só libera origens `http://localhost`. Um ambiente publicado precisa incluir a própria origem em `CorsConfig`.
 - As senhas de funcionários são gravadas em texto puro. Não use dados reais.
 - Não há integração de pagamentos: o status inicial do pedido depende só da forma de pagamento, e o cancelamento não faz estorno.
+- O `frontend-dashboard` ainda não mostra os combos dos pedidos: a cozinha não vê o combo nem os produtos dele, e um pedido só de combo aparece sem itens. **Não venda combos em produção antes desse ajuste.** Também não há tela de cadastro de combos (use o Swagger).
 - Não há resgate fora do pedido: a troca de pontos só acontece dentro de `POST /pedidos`, e não existe extrato de pontos (o saldo vem da soma dos pedidos).
 - O dashboard só aceita o período `HOJE`.
 - Dois erros de `/usuarios` não passam pelo tratamento padrão e saem sem `codigo`: "Informe pelo menos um campo para atualização" e "Pedido não encontrado para este usuário".
-- As sete services têm testes unitários (JUnit 5 + Mockito, sem banco): Pedido, Dashboard, Usuario, Produto, Categoria, Funcionario e Recompensa. O `contextLoads` exige MySQL. Cobertura medida pelo JaCoCo em `Service/*`: 100% das linhas e 97,9% dos branches; no projeto todo, 82% das linhas (controllers e `GlobalExceptionHandler` ainda sem teste).
+- As oito services têm testes unitários (JUnit 5 + Mockito, sem banco): Pedido, Dashboard, Usuario, Produto, Categoria, Funcionario, Recompensa e Combo. O `contextLoads` exige MySQL. Cobertura medida pelo JaCoCo em `Service/*`: 100% das linhas e 97,9% dos branches; no projeto todo, 82% das linhas (controllers e `GlobalExceptionHandler` ainda sem teste).

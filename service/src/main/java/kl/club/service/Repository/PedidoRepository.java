@@ -237,5 +237,29 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
     List<ProdutoVendido> buscarMaisVendidos(@Param("inicio") LocalDateTime inicio,
                                             @Param("fim") LocalDateTime fim,
                                             Pageable pageable);
+
+    interface ComboVendido {
+        Integer getIdCombo();
+        String getNome();
+        String getImagem();
+        Long getQuantidadeVendida();
+    }
+
+    /** Combos mais vendidos. Os produtos de dentro do combo não contam no ranking de produtos. */
+    @Query("""
+        SELECT c.idCombo AS idCombo, c.nome AS nome, c.imagem AS imagem,
+               SUM(pc.quantidade) AS quantidadeVendida
+        FROM PedidoCombo pc
+        JOIN pc.pedido p
+        JOIN pc.combo c
+        WHERE p.statusPedido <> kl.club.service.Model.enums.StatusPedido.CANCELADO
+        AND p.dataHora >= :inicio
+        AND p.dataHora < :fim
+        GROUP BY c.idCombo, c.nome, c.imagem
+        ORDER BY SUM(pc.quantidade) DESC, c.nome ASC
+        """)
+    List<ComboVendido> buscarCombosMaisVendidos(@Param("inicio") LocalDateTime inicio,
+                                                @Param("fim") LocalDateTime fim,
+                                                Pageable pageable);
 }
 

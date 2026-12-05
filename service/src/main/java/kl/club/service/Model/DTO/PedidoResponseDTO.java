@@ -36,6 +36,8 @@ public record PedidoResponseDTO(
         @Schema(description = "Cliente do pedido; null em pedido sem cadastro")
         PedidoUsuarioResponseDTO usuario,
         @Schema(description = "Itens do pedido")
-        List<PedidoItemResponseDTO> itens
+        List<PedidoItemResponseDTO> itens,
+        @Schema(description = "Combos do pedido; lista vazia se não houver")
+        List<PedidoComboResponseDTO> combos
 ) {
 }

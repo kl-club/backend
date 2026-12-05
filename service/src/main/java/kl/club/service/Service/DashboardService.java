@@ -11,6 +11,8 @@ import kl.club.service.Model.Entity.Pedido;
 import kl.club.service.Model.Mapper.PedidoMapper;
 import kl.club.service.Model.enums.PeriodoDashboard;
 import kl.club.service.Repository.PedidoRepository;
+import kl.club.service.Model.enums.TipoRanking;
+import kl.club.service.Repository.PedidoRepository.ComboVendido;
 import kl.club.service.Repository.PedidoRepository.ProdutoVendido;
 import kl.club.service.Repository.PedidoRepository.ResumoPeriodo;
 import kl.club.service.Repository.PedidoRepository.TotalFormaPagamento;
@@ -24,8 +26,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Números do dashboard. Pedidos CANCELADO ficam fora dos KPIs, da distribuição de pagamentos
@@ -133,22 +138,44 @@ public class DashboardService {
     public DashboardProdutosResponseDTO listarMaisVendidos(PeriodoDashboard periodo) {
 
         Intervalo atual = intervalo(periodo);
-        List<ProdutoVendido> ranking = pedidoRepository.buscarMaisVendidos(atual.inicio(), atual.fim(),
-                PageRequest.of(0, TAMANHO_RANKING));
+        // Os primeiros de cada lista bastam: nada fora deles entra nos primeiros do conjunto
+        PageRequest limite = PageRequest.of(0, TAMANHO_RANKING);
+        List<Vendido> ranking = new ArrayList<>();
+
+        for (ProdutoVendido produto : pedidoRepository.buscarMaisVendidos(atual.inicio(), atual.fim(), limite)) {
+            ranking.add(new Vendido(TipoRanking.PRODUTO, produto.getIdProduto(), produto.getNome(),
+                    produto.getImagem(), produto.getQuantidadeVendida()));
+        }
+        for (ComboVendido combo : pedidoRepository.buscarCombosMaisVendidos(atual.inicio(), atual.fim(), limite)) {
+            ranking.add(new Vendido(TipoRanking.COMBO, combo.getIdCombo(), combo.getNome(),
+                    combo.getImagem(), combo.getQuantidadeVendida()));
+        }
+
+        // Ordenação estável: com um tipo só, vale a ordem do banco (quantidade e nome)
+        Collator nomes = Collator.getInstance(Locale.forLanguageTag("pt-BR"));
+        nomes.setStrength(Collator.PRIMARY);
+        ranking.sort(Comparator.comparing(Vendido::quantidade, Comparator.reverseOrder())
+                .thenComparing(Vendido::nome, nomes::compare));
 
         List<ProdutoVendidoResponseDTO> produtos = new ArrayList<>();
-        for (int i = 0; i < ranking.size(); i++) {
-            ProdutoVendido produto = ranking.get(i);
+        for (int i = 0; i < Math.min(ranking.size(), TAMANHO_RANKING); i++) {
+            Vendido vendido = ranking.get(i);
+            boolean ehCombo = vendido.tipo() == TipoRanking.COMBO;
             produtos.add(new ProdutoVendidoResponseDTO(
                     i + 1,
-                    produto.getIdProduto(),
-                    produto.getNome(),
-                    produto.getImagem(),
-                    produto.getQuantidadeVendida()
+                    ehCombo ? null : vendido.id(),
+                    vendido.nome(),
+                    vendido.imagem(),
+                    vendido.quantidade(),
+                    vendido.tipo(),
+                    ehCombo ? vendido.id() : null
             ));
         }
 
         return new DashboardProdutosResponseDTO(periodo, produtos);
+    }
+
+    private record Vendido(TipoRanking tipo, Integer id, String nome, String imagem, Long quantidade) {
     }
 
     private Intervalo intervalo(PeriodoDashboard periodo) {

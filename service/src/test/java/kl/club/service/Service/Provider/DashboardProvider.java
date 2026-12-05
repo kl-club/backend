@@ -8,6 +8,7 @@ import kl.club.service.Model.Entity.Usuario;
 import kl.club.service.Model.enums.FormaPagamento;
 import kl.club.service.Model.enums.Modalidade;
 import kl.club.service.Model.enums.StatusPedido;
+import kl.club.service.Repository.PedidoRepository.ComboVendido;
 import kl.club.service.Repository.PedidoRepository.ProdutoVendido;
 import kl.club.service.Repository.PedidoRepository.ResumoPeriodo;
 import kl.club.service.Repository.PedidoRepository.TotalFormaPagamento;
@@ -41,6 +42,15 @@ public final class DashboardProvider {
         return new TotalFormaPagamento() {
             public FormaPagamento getFormaPagamento() { return forma; }
             public BigDecimal getValorTotal() { return valor; }
+        };
+    }
+
+    public static ComboVendido comboVendido(Integer idCombo, String nome, Long quantidade) {
+        return new ComboVendido() {
+            public Integer getIdCombo() { return idCombo; }
+            public String getNome() { return nome; }
+            public String getImagem() { return null; }
+            public Long getQuantidadeVendida() { return quantidade; }
         };
     }
 

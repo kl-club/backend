@@ -1,5 +1,8 @@
 package kl.club.service.Service;
 
+import kl.club.service.Exception.ComboIndisponivelException;
+import kl.club.service.Exception.ComboInvalidoException;
+import kl.club.service.Exception.ComboNaoEncontradoException;
 import kl.club.service.Exception.ParametroInvalidoException;
 import kl.club.service.Exception.PedidoNaoEncontradoException;
 import kl.club.service.Exception.PontosInsuficientesException;
@@ -12,20 +15,25 @@ import kl.club.service.Exception.ProdutoRepetidoException;
 import kl.club.service.Exception.TransicaoStatusInvalidaException;
 import kl.club.service.Exception.UsuarioNaoEncontradoException;
 import kl.club.service.Model.DTO.HistoricoFiltroDTO;
+import kl.club.service.Model.DTO.ItemComboRequestDTO;
 import kl.club.service.Model.DTO.ItemPedidoRequestDTO;
 import kl.club.service.Model.DTO.ItemRecompensaRequestDTO;
 import kl.club.service.Model.DTO.PaginaResponseDTO;
 import kl.club.service.Model.DTO.PedidoHistoricoResponseDTO;
 import kl.club.service.Model.DTO.PedidoRequestDTO;
 import kl.club.service.Model.DTO.PedidoResponseDTO;
+import kl.club.service.Model.Entity.Combo;
 import kl.club.service.Model.Entity.ItemPedido;
+import kl.club.service.Model.Entity.PedidoCombo;
 import kl.club.service.Model.Entity.Pedido;
 import kl.club.service.Model.Entity.Produto;
 import kl.club.service.Model.Entity.Recompensa;
 import kl.club.service.Model.Entity.Usuario;
+import kl.club.service.Model.Mapper.ComboMapper;
 import kl.club.service.Model.Mapper.ItemPedidoMapper;
 import kl.club.service.Model.Mapper.PedidoMapper;
 import kl.club.service.Model.enums.StatusPedido;
+import kl.club.service.Repository.ComboRepository;
 import kl.club.service.Repository.PedidoRepository;
 import kl.club.service.Repository.ProdutoRepository;
 import kl.club.service.Repository.RecompensaRepository;
@@ -66,13 +74,16 @@ public class PedidoService {
     private final ProdutoRepository produtoRepository;
     private final UsuarioRepository usuarioRepository;
     private final RecompensaRepository recompensaRepository;
+    private final ComboRepository comboRepository;
 
     public PedidoService(PedidoRepository pedidoRepository, ProdutoRepository produtoRepository,
-                         UsuarioRepository usuarioRepository, RecompensaRepository recompensaRepository) {
+                         UsuarioRepository usuarioRepository, RecompensaRepository recompensaRepository,
+                         ComboRepository comboRepository) {
         this.pedidoRepository = pedidoRepository;
         this.produtoRepository = produtoRepository;
         this.usuarioRepository = usuarioRepository;
         this.recompensaRepository = recompensaRepository;
+        this.comboRepository = comboRepository;
     }
 
     /**
@@ -90,8 +101,10 @@ public class PedidoService {
         List<ItemRecompensaRequestDTO> itensRecompensa =
                 requestDTO.recompensas() == null ? List.of() : requestDTO.recompensas();
 
-        if (itensPagos.isEmpty() && itensRecompensa.isEmpty()) {
-            throw new ParametroInvalidoException("O pedido deve ter pelo menos 1 item ou 1 recompensa");
+        List<ItemComboRequestDTO> itensCombo = requestDTO.combos() == null ? List.of() : requestDTO.combos();
+
+        if (itensPagos.isEmpty() && itensCombo.isEmpty() && itensRecompensa.isEmpty()) {
+            throw new ParametroInvalidoException("O pedido deve ter pelo menos 1 item, 1 combo ou 1 recompensa");
         }
 
         Usuario usuario = itensRecompensa.isEmpty()
@@ -100,9 +113,11 @@ public class PedidoService {
 
         validarProdutosRepetidos(itensPagos);
         validarRecompensasRepetidas(itensRecompensa);
+        validarCombosRepetidos(itensCombo);
 
         Map<Integer, Produto> produtos = buscarProdutosDisponiveis(itensPagos);
         Map<Integer, Recompensa> recompensas = buscarRecompensasDisponiveis(itensRecompensa);
+        Map<Integer, Combo> combos = buscarCombosDisponiveis(itensCombo);
 
         Pedido pedido = PedidoMapper.toEntity(requestDTO);
         pedido.setUsuario(usuario);
@@ -117,6 +132,14 @@ public class PedidoService {
 
             valorTotal = valorTotal.add(item.calcularValorTotal());
             pontos += item.calcularPontos();
+        }
+
+        for (ItemComboRequestDTO itemDTO : itensCombo) {
+            PedidoCombo vendido = ComboMapper.toPedidoCombo(combos.get(itemDTO.idCombo()), itemDTO.quantidade());
+            pedido.adicionarCombo(vendido);
+
+            valorTotal = valorTotal.add(vendido.calcularValorTotal());
+            pontos += vendido.calcularPontos();
         }
 
         long pontosGastos = 0;
@@ -376,6 +399,52 @@ public class PedidoService {
         if (pontosNecessarios > saldo) {
             throw new PontosInsuficientesException(saldo, pontosNecessarios);
         }
+    }
+
+    /** Cada combo deve aparecer uma única vez, com a quantidade desejada. */
+    private void validarCombosRepetidos(List<ItemComboRequestDTO> itens) {
+
+        Set<Integer> idsCombos = new HashSet<>();
+
+        for (ItemComboRequestDTO item : itens) {
+            if (!idsCombos.add(item.idCombo())) {
+                throw new ComboInvalidoException("O combo " + item.idCombo()
+                        + " aparece mais de uma vez no pedido. Informe cada combo uma única vez, com a quantidade desejada");
+            }
+        }
+    }
+
+    /** Garante que os combos existem, estão ativos e com todos os produtos disponíveis. */
+    private Map<Integer, Combo> buscarCombosDisponiveis(List<ItemComboRequestDTO> itens) {
+
+        Map<Integer, Combo> combos = new HashMap<>();
+
+        if (itens.isEmpty()) {
+            return combos;
+        }
+
+        List<Integer> idsCombos = itens.stream()
+                .map(ItemComboRequestDTO::idCombo)
+                .toList();
+
+        for (Combo combo : comboRepository.findAllById(idsCombos)) {
+            combos.put(combo.getIdCombo(), combo);
+        }
+
+        for (Integer idCombo : idsCombos) {
+            Combo combo = combos.get(idCombo);
+
+            if (combo == null) {
+                throw new ComboNaoEncontradoException();
+            }
+
+            // Como nos produtos, a categoria não é verificada
+            if (!combo.estaDisponivel()) {
+                throw new ComboIndisponivelException(combo.getNome());
+            }
+        }
+
+        return combos;
     }
 
     /** Cada produto deve aparecer uma única vez, com a quantidade desejada. */

@@ -55,6 +55,36 @@ CREATE TABLE recompensa (
 );
 
 -- ---------------------------------------------------------------------
+-- Combo: pacote de produtos com preço e pontos próprios, definidos pelo admin
+-- ---------------------------------------------------------------------
+
+CREATE TABLE combo (
+    id_combo INT PRIMARY KEY AUTO_INCREMENT,
+    fk_categoria INT NOT NULL,
+    nome VARCHAR(100) NOT NULL UNIQUE,
+    descricao TEXT NULL,
+    imagem VARCHAR(500) NULL,
+    preco DECIMAL(10,2) NOT NULL,
+    pontuacao INT NOT NULL,
+    ativo TINYINT NOT NULL,
+    CONSTRAINT fk_combo_categoria
+        FOREIGN KEY (fk_categoria) REFERENCES categoria (id_categoria)
+);
+
+CREATE TABLE combo_produto (
+    id_combo_produto INT PRIMARY KEY AUTO_INCREMENT,
+    fk_combo INT NOT NULL,
+    fk_produto INT NOT NULL,
+    quantidade INT NOT NULL,
+    CONSTRAINT fk_combo_produto_combo
+        FOREIGN KEY (fk_combo) REFERENCES combo (id_combo),
+    CONSTRAINT fk_combo_produto_produto
+        FOREIGN KEY (fk_produto) REFERENCES produto (id_produto),
+    -- Cada produto aparece no máximo uma vez por combo, com a quantidade
+    CONSTRAINT uq_combo_produto UNIQUE (fk_combo, fk_produto)
+);
+
+-- ---------------------------------------------------------------------
 -- Pedido (cliente é opcional — pedido pode ser feito sem cadastro)
 -- ---------------------------------------------------------------------
 
@@ -95,6 +125,38 @@ CREATE TABLE item_pedido (
         FOREIGN KEY (fk_recompensa) REFERENCES recompensa (id_recompensa),
     -- Cada produto aparece no máximo uma vez por pedido como item pago e uma como recompensa
     CONSTRAINT uq_item_pedido_produto UNIQUE (fk_pedido, fk_produto, eh_recompensa)
+);
+
+-- ---------------------------------------------------------------------
+-- Combos vendidos em um pedido
+-- ---------------------------------------------------------------------
+
+CREATE TABLE pedido_combo (
+    id_pedido_combo INT PRIMARY KEY AUTO_INCREMENT,
+    fk_pedido INT NOT NULL,
+    fk_combo INT NOT NULL,
+    -- Cópia do combo na hora da compra: mudanças posteriores não alteram o pedido
+    nome VARCHAR(100) NOT NULL,
+    quantidade INT NOT NULL,
+    preco_unitario DECIMAL(10,2) NOT NULL,
+    pontos_unitario INT NOT NULL,
+    CONSTRAINT fk_pedido_combo_pedido
+        FOREIGN KEY (fk_pedido) REFERENCES pedido (id_pedido),
+    CONSTRAINT fk_pedido_combo_combo
+        FOREIGN KEY (fk_combo) REFERENCES combo (id_combo),
+    CONSTRAINT uq_pedido_combo UNIQUE (fk_pedido, fk_combo)
+);
+
+-- Composição do combo na hora da compra (quantidade por unidade do combo)
+CREATE TABLE pedido_combo_produto (
+    id_pedido_combo_produto INT PRIMARY KEY AUTO_INCREMENT,
+    fk_pedido_combo INT NOT NULL,
+    fk_produto INT NOT NULL,
+    quantidade INT NOT NULL,
+    CONSTRAINT fk_pedido_combo_produto_combo
+        FOREIGN KEY (fk_pedido_combo) REFERENCES pedido_combo (id_pedido_combo),
+    CONSTRAINT fk_pedido_combo_produto_produto
+        FOREIGN KEY (fk_produto) REFERENCES produto (id_produto)
 );
 
 -- ---------------------------------------------------------------------

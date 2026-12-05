@@ -23,6 +23,8 @@ public record PedidoDashboardResponseDTO(
         @Schema(description = "Valor total, em reais", example = "22.5")
         BigDecimal valorTotal,
         @Schema(description = "Pontos gerados (0 em pedido sem cliente)", example = "23")
-        Integer pontosGerados
+        Integer pontosGerados,
+        @Schema(description = "Combos do pedido; lista vazia se não houver")
+        List<PedidoComboResponseDTO> combos
 ) {
 }

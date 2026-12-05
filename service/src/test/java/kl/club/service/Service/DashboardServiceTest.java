@@ -4,6 +4,7 @@ import kl.club.service.Exception.ParametroInvalidoException;
 import kl.club.service.Model.DTO.DashboardKpisResponseDTO;
 import kl.club.service.Model.DTO.DashboardPagamentosResponseDTO;
 import kl.club.service.Model.DTO.DashboardProdutosResponseDTO;
+import kl.club.service.Model.enums.TipoRanking;
 import kl.club.service.Model.DTO.PaginaResponseDTO;
 import kl.club.service.Model.DTO.PedidoDashboardResponseDTO;
 import kl.club.service.Model.Entity.Pedido;
@@ -399,6 +400,37 @@ class DashboardServiceTest {
     @Nested
     @DisplayName("listarMaisVendidos()")
     class listarMaisVendidos {
+
+        @Test
+        @DisplayName("Deve misturar produtos e combos por quantidade e nome, limitado a 5")
+        void deveMisturarProdutosECombos() {
+            // given
+            Mockito.when(pedidoRepository.buscarMaisVendidos(ArgumentMatchers.any(), ArgumentMatchers.any(),
+                            ArgumentMatchers.any(Pageable.class)))
+                    .thenReturn(List.of(
+                            DashboardProvider.produtoVendido(1, "Bauru", null, 9L),
+                            DashboardProvider.produtoVendido(2, "Suco", null, 4L),
+                            DashboardProvider.produtoVendido(3, "Tapioca", null, 3L),
+                            DashboardProvider.produtoVendido(4, "Vitamina", null, 1L)));
+            Mockito.when(pedidoRepository.buscarCombosMaisVendidos(ArgumentMatchers.any(), ArgumentMatchers.any(),
+                            ArgumentMatchers.any(Pageable.class)))
+                    .thenReturn(List.of(
+                            DashboardProvider.comboVendido(1, "Combo Lanche", 5L),
+                            DashboardProvider.comboVendido(2, "Açaí em Dobro", 4L)));
+
+            // when
+            DashboardProdutosResponseDTO resposta = dashboardService.listarMaisVendidos(PeriodoDashboard.HOJE);
+
+            // then
+            Assertions.assertEquals(List.of("Bauru", "Combo Lanche", "Açaí em Dobro", "Suco", "Tapioca"),
+                    resposta.produtos().stream().map(produto -> produto.nome()).toList());
+            Assertions.assertEquals(TipoRanking.COMBO, resposta.produtos().get(1).tipo());
+            Assertions.assertEquals(1, resposta.produtos().get(1).idCombo());
+            Assertions.assertNull(resposta.produtos().get(1).idProduto());
+            Assertions.assertEquals(TipoRanking.PRODUTO, resposta.produtos().get(0).tipo());
+            Assertions.assertNull(resposta.produtos().get(0).idCombo());
+            Assertions.assertEquals(5, resposta.produtos().get(4).posicao());
+        }
 
         @Test
         @DisplayName("Deve buscar com PageRequest.of(0, 5) no intervalo de hoje")

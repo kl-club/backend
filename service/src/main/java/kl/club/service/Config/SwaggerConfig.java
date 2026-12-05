@@ -30,6 +30,7 @@ public class SwaggerConfig {
                                 - Funcionários
                                 - Categorias
                                 - Produtos
+                                - Combos
                                 - Pedidos
                                 - Recompensas (troca de pontos)
                                 - Programa de fidelidade
