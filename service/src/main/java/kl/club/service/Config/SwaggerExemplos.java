@@ -236,23 +236,13 @@ public final class SwaggerExemplos {
             }
             """;
 
-    public static final String USUARIO_VERIFICAR_PARAMETRO_AUSENTE = """
+    public static final String USUARIO_VERIFICAR_SEM_PARAMETRO = """
             {
               "title": "Bad Request",
               "status": 400,
-              "detail": "O parâmetro telefone é obrigatório",
+              "detail": "Informe um CPF ou telefone",
               "instance": "/usuarios/verificar",
               "codigo": "PARAMETRO_INVALIDO"
-            }
-            """;
-
-    /** Erro padrão do Spring (ResponseStatusException): outro formato, sem "codigo" nem "detail". */
-    public static final String USUARIO_VERIFICAR_SEM_CODIGO = """
-            {
-              "timestamp": "2026-11-05T15:30:00.000Z",
-              "status": 400,
-              "error": "Bad Request",
-              "path": "/usuarios/verificar"
             }
             """;
 

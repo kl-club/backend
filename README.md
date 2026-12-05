@@ -43,7 +43,7 @@ No Windows, use `mvnw.cmd spring-boot:run`.
 
 A API sobe em `http://localhost:8080`, e o Swagger fica em `http://localhost:8080/swagger-ui.html`. Todas as rotas estão documentadas no Swagger, com as regras, os parâmetros, cada resposta possível (sucesso e erros, com o `codigo`) e exemplos iguais às respostas reais. Os DTOs mostram descrição e exemplo de cada campo.
 
-O CORS (`Config/CorsConfig.java`) libera chamadas do navegador vindas de `http://localhost` em qualquer porta, para os frontends rodarem com o Vite (o dashboard na 5173 e o totem na 5174).
+O CORS (`Config/CorsConfig.java`) libera chamadas do navegador vindas de `http://localhost` em qualquer porta, para os frontends rodarem com o Vite (o dashboard na 5173, o totem na 5174 e o cadastro de clientes na 5175).
 
 ### Outros comandos
 
@@ -57,13 +57,14 @@ O CORS (`Config/CorsConfig.java`) libera chamadas do navegador vindas de `http:/
 
 O `service/Dockerfile` gera a imagem da API em dois estágios: o Maven (`maven:3.9-eclipse-temurin-21`) compila o jar sem rodar os testes, e o runtime usa só o JRE (`eclipse-temurin:21-jre`), com `TZ=America/Sao_Paulo`.
 
-O jeito mais simples de subir tudo é o `docker-compose.yml` da raiz deste repositório, que sobe o MySQL, esta API, o `frontend-dashboard` e o `frontend-pedidos`.
+O jeito mais simples de subir tudo é o `docker-compose.yml` da raiz deste repositório, que sobe o MySQL, esta API, o `frontend-dashboard`, o `frontend-pedidos` e o `frontend-cadastro-clientes`.
 
-O compose constrói os fronts a partir de `../frontend-dashboard` e `../frontend-pedidos`. Clone os três repositórios lado a lado, com esses nomes exatos de pasta:
+O compose constrói os fronts a partir de `../frontend-dashboard`, `../frontend-pedidos` e `../frontend-cadastro-clientes`. Clone os quatro repositórios lado a lado, com esses nomes exatos de pasta:
 
 ```
 kl-club/
 ├── backend/              # este repositório (docker-compose.yml)
+├── frontend-cadastro-clientes/
 ├── frontend-dashboard/
 └── frontend-pedidos/
 ```
@@ -77,13 +78,14 @@ docker compose up -d --build   # na raiz deste repositório
 | API | `http://localhost:8080` (Swagger em `/swagger-ui.html`) |
 | Dashboard | `http://localhost:5173` |
 | Totem | `http://localhost:5174/totem` |
+| Cadastro de clientes | `http://localhost:5175/cadastro` |
 | MySQL | `localhost:3307` (usuário `newuser`, senha `1234`) |
 
 - O MySQL cria o banco com o `db/script.sql` e o `db/inserts_kl_club.sql`.
 - O MySQL roda num container próprio (`mysql:8.4`) e expõe a porta 3307, para não conflitar com um MySQL local na 3306. Os dados ficam no volume `kl-club_mysql-data`.
 - Os dois scripts rodam só na primeira subida, com o volume vazio, e os pedidos do seed ganham a data desse dia. Para recriar o banco com o seed, rode `docker compose down -v` e suba de novo.
 - A API só sobe depois que o MySQL termina os scripts (healthcheck). Ela recebe o banco pelas variáveis `DB_URL`, `SPRING_DATASOURCE_USERNAME` e `SPRING_DATASOURCE_PASSWORD`, sem mudar o `application.properties`.
-- Os fronts são servidos pelo nginx nas portas 5173 e 5174, então o CORS atual já os libera.
+- Os fronts são servidos pelo nginx nas portas 5173, 5174 e 5175, então o CORS atual já os libera.
 
 Para rodar só a imagem da API, contra um MySQL fora do Docker:
 
@@ -100,7 +102,7 @@ docker run --rm -p 8080:8080 -e DB_URL="jdbc:mysql://host.docker.internal:3306/k
 | Método | Rota | Descrição |
 |---|---|---|
 | `POST` | `/usuarios` | Cadastra um cliente. CPF válido e telefone com 11 dígitos, ambos únicos |
-| `GET` | `/usuarios/verificar` | Informa se o CPF e o telefone já estão em uso. Recebe `cpf` e `telefone` como parâmetros |
+| `GET` | `/usuarios/verificar` | Informa se o CPF e/ou o telefone já estão em uso. Recebe `cpf`, `telefone` ou os dois; o não informado vem `null` |
 | `POST` | `/usuarios/login` | Identifica o cliente pelo CPF e devolve os dados dele, sem senha nem token |
 | `GET` | `/usuarios` | Lista os clientes com os pedidos de cada um |
 | `GET` | `/usuarios/{id}` | Busca um cliente com os pedidos |
@@ -245,5 +247,5 @@ O código fica em `service/src/main/java/kl/club/service/`:
 - Não há integração de pagamentos: o status inicial do pedido depende só da forma de pagamento, e o cancelamento não faz estorno.
 - Não há resgate fora do pedido: a troca de pontos só acontece dentro de `POST /pedidos`, e não existe extrato de pontos (o saldo vem da soma dos pedidos).
 - O dashboard só aceita o período `HOJE`.
-- Três erros de `/usuarios` não passam pelo tratamento padrão e saem sem `codigo`: "Informe um CPF ou telefone", "Informe pelo menos um campo para atualização" e "Pedido não encontrado para este usuário".
+- Dois erros de `/usuarios` não passam pelo tratamento padrão e saem sem `codigo`: "Informe pelo menos um campo para atualização" e "Pedido não encontrado para este usuário".
 - As sete services têm testes unitários (JUnit 5 + Mockito, sem banco): Pedido, Dashboard, Usuario, Produto, Categoria, Funcionario e Recompensa. O `contextLoads` exige MySQL. Cobertura medida pelo JaCoCo em `Service/*`: 100% das linhas e 97,9% dos branches; no projeto todo, 82% das linhas (controllers e `GlobalExceptionHandler` ainda sem teste).

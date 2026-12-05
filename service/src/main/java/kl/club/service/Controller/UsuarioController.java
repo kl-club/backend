@@ -92,14 +92,14 @@ public class UsuarioController {
             description = """
                     Informa se o CPF e o telefone já estão cadastrados, para o front avisar antes do cadastro.
 
-                    Comportamento atual:
-                    - Os dois parâmetros são obrigatórios na rota. Sem um deles: 400 PARAMETRO_INVALIDO.
-                    - Um deles pode ir vazio (ex.: telefone=). Nesse caso, o campo correspondente vem null.
-                    - Os dois vazios: 400 no formato padrão do Spring, sem "codigo".
+                    Regras:
+                    - Informe cpf, telefone ou os dois.
+                    - O campo não informado (ausente ou vazio) vem null.
+                    - Nenhum dos dois informado: 400 PARAMETRO_INVALIDO.
                     """
     )
-    @Parameter(name = "cpf", in = ParameterIn.QUERY, description = "CPF, só os 11 dígitos (pode ir vazio)", example = "12345678909", required = true)
-    @Parameter(name = "telefone", in = ParameterIn.QUERY, description = "Telefone, só os 11 dígitos (pode ir vazio)", example = "11987654321", required = true)
+    @Parameter(name = "cpf", in = ParameterIn.QUERY, description = "CPF, só os 11 dígitos (opcional se houver telefone)", example = "12345678909")
+    @Parameter(name = "telefone", in = ParameterIn.QUERY, description = "Telefone, só os 11 dígitos (opcional se houver cpf)", example = "11987654321")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
@@ -111,24 +111,18 @@ public class UsuarioController {
             ),
             @ApiResponse(
                     responseCode = "400",
-                    description = "Parâmetro ausente, ou os dois vazios",
-                    content = {
-                            @Content(
-                                    mediaType = "application/problem+json",
-                                    schema = @Schema(implementation = ErroResponseDTO.class),
-                                    examples = @ExampleObject(name = "Parâmetro ausente", value = SwaggerExemplos.USUARIO_VERIFICAR_PARAMETRO_AUSENTE)
-                            ),
-                            @Content(
-                                    mediaType = "application/json",
-                                    examples = @ExampleObject(name = "Os dois vazios (sem codigo)", value = SwaggerExemplos.USUARIO_VERIFICAR_SEM_CODIGO)
-                            )
-                    }
+                    description = "Nenhum parâmetro informado",
+                    content = @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(implementation = ErroResponseDTO.class),
+                            examples = @ExampleObject(value = SwaggerExemplos.USUARIO_VERIFICAR_SEM_PARAMETRO)
+                    )
             )
     })
     @GetMapping("/verificar")
     public ResponseEntity<UsuarioVerificacaoResponseDTO> existsByCpfOuTelefone(
-          @RequestParam("cpf") String cpf,
-         @RequestParam("telefone") String telefone){
+          @RequestParam(name = "cpf", required = false) String cpf,
+         @RequestParam(name = "telefone", required = false) String telefone){
 
 
         UsuarioVerificacaoResponseDTO response =
