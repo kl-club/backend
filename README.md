@@ -83,9 +83,22 @@ docker compose up -d --build   # na raiz deste repositório
 
 - O MySQL cria o banco com o `db/script.sql` e o `db/inserts_kl_club.sql`.
 - O MySQL roda num container próprio (`mysql:8.4`) e expõe a porta 3307, para não conflitar com um MySQL local na 3306. Os dados ficam no volume `kl-club_mysql-data`.
-- Os dois scripts rodam só na primeira subida, com o volume vazio, e os pedidos do seed ganham a data desse dia. Para recriar o banco com o seed, rode `docker compose down -v` e suba de novo.
+- Os dois scripts rodam só na primeira subida, com o volume vazio, e os pedidos do seed ganham a data desse dia. Para recriar o banco com o seed, rode `docker compose down -v` e suba de novo (isso apaga os dados; para só atualizar o schema, veja a migração abaixo).
 - A API só sobe depois que o MySQL termina os scripts (healthcheck). Ela recebe o banco pelas variáveis `DB_URL`, `SPRING_DATASOURCE_USERNAME` e `SPRING_DATASOURCE_PASSWORD`, sem mudar o `application.properties`.
 - Os fronts são servidos pelo nginx nas portas 5173, 5174 e 5175, então o CORS atual já os libera.
+
+#### Atualizando um volume criado antes da troca de pontos
+
+Quem subiu o compose antes de dezembro/2026 tem um banco sem a tabela `recompensa`: a API reinicia sem parar, com `Schema-validation: missing column` no log. Para atualizar **sem perder os dados**, rode na raiz deste repositório (os comandos funcionam no PowerShell e no bash):
+
+```bash
+docker compose up -d mysql
+docker compose cp db/migracoes/2026-12-troca-de-pontos.sql mysql:/tmp/migracao.sql
+docker compose exec mysql sh -c "mysql -unewuser -p1234 --default-character-set=utf8mb4 kl_club < /tmp/migracao.sql"
+docker compose up -d --build
+```
+
+A migração pode ser rodada mais de uma vez e não cria recompensas (cadastre-as em `POST /recompensas`). Para um MySQL fora do Docker, rode o mesmo arquivo com o cliente `mysql`. Se os dados não importam, `docker compose down -v` e subir de novo também resolve.
 
 Para rodar só a imagem da API, contra um MySQL fora do Docker:
 
