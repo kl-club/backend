@@ -2,9 +2,11 @@ package kl.club.service.Service.Provider;
 
 import kl.club.service.Model.DTO.HistoricoFiltroDTO;
 import kl.club.service.Model.DTO.ItemPedidoRequestDTO;
+import kl.club.service.Model.DTO.ItemRecompensaRequestDTO;
 import kl.club.service.Model.DTO.PedidoRequestDTO;
 import kl.club.service.Model.Entity.Pedido;
 import kl.club.service.Model.Entity.Produto;
+import kl.club.service.Model.Entity.Recompensa;
 import kl.club.service.Model.Entity.Usuario;
 import kl.club.service.Model.enums.FormaPagamento;
 import kl.club.service.Model.enums.Modalidade;
@@ -74,7 +76,23 @@ public final class PedidoProvider {
 
     public static PedidoRequestDTO request(Integer idUsuario, FormaPagamento formaPagamento, String observacoes,
                                            ItemPedidoRequestDTO... itens) {
-        return new PedidoRequestDTO(idUsuario, Modalidade.LOCAL, formaPagamento, observacoes, List.of(itens));
+        return new PedidoRequestDTO(idUsuario, Modalidade.LOCAL, formaPagamento, observacoes, List.of(itens), null);
+    }
+
+    public static ItemRecompensaRequestDTO itemRecompensa(Integer idRecompensa, Integer quantidade) {
+        return new ItemRecompensaRequestDTO(idRecompensa, quantidade);
+    }
+
+    /** Pedido com itens pagos (pode ser lista vazia) e recompensas. */
+    public static PedidoRequestDTO requestComRecompensas(Integer idUsuario, FormaPagamento formaPagamento,
+                                                         List<ItemPedidoRequestDTO> itens,
+                                                         ItemRecompensaRequestDTO... recompensas) {
+        return new PedidoRequestDTO(idUsuario, Modalidade.LOCAL, formaPagamento, null, itens, List.of(recompensas));
+    }
+
+    /** Recompensa de um produto: ativa, ou não, com o custo em pontos informado. */
+    public static Recompensa recompensa(Integer id, Produto produto, Integer pontos, Boolean ativo) {
+        return new Recompensa(id, produto, pontos, ativo);
     }
 
     public static HistoricoFiltroDTO filtroHistorico(String nomeUsuario, LocalDate dataInicio, LocalDate dataFim,

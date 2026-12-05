@@ -5,6 +5,9 @@ import kl.club.service.Model.DTO.PedidoItemResponseDTO;
 import kl.club.service.Model.DTO.PedidoItemResumoResponseDTO;
 import kl.club.service.Model.Entity.ItemPedido;
 import kl.club.service.Model.Entity.Produto;
+import kl.club.service.Model.Entity.Recompensa;
+
+import java.math.BigDecimal;
 
 public final class ItemPedidoMapper {
 
@@ -19,7 +22,8 @@ public final class ItemPedidoMapper {
                 item.getQuantidade(),
                 item.getPrecoUnitario(),
                 item.getPontosUnitario(),
-                ProdutoMapper.toResumoResponse(item.getProduto())
+                ProdutoMapper.toResumoResponse(item.getProduto()),
+                item.ehRecompensa()
         );
     }
 
@@ -31,7 +35,8 @@ public final class ItemPedidoMapper {
                 item.getProduto().getNome(),
                 item.getQuantidade(),
                 item.getPrecoUnitario(),
-                item.calcularValorTotal()
+                item.calcularValorTotal(),
+                item.ehRecompensa()
         );
     }
 
@@ -40,7 +45,8 @@ public final class ItemPedidoMapper {
 
         return new PedidoItemResumoResponseDTO(
                 item.getProduto().getNome(),
-                item.getQuantidade()
+                item.getQuantidade(),
+                item.ehRecompensa()
         );
     }
 
@@ -56,6 +62,23 @@ public final class ItemPedidoMapper {
         item.setQuantidade(quantidade);
         item.setPrecoUnitario(produto.getPreco());
         item.setPontosUnitario(produto.getPontuacao());
+
+        return item;
+    }
+
+    /**
+     * Cria o item de uma recompensa trocada por pontos: sai de graça (preço 0) e não gera pontos.
+     * O custo em pontos fica no pedido (pontos_gastos), calculado pelo service.
+     */
+    public static ItemPedido toRecompensaEntity(Recompensa recompensa, Integer quantidade) {
+
+        ItemPedido item = new ItemPedido();
+
+        item.setProduto(recompensa.getProduto());
+        item.setRecompensa(recompensa);
+        item.setQuantidade(quantidade);
+        item.setPrecoUnitario(BigDecimal.ZERO.setScale(2));
+        item.setPontosUnitario(0);
 
         return item;
     }

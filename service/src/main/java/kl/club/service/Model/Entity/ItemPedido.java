@@ -40,6 +40,11 @@ public class ItemPedido {
     @Column(name = "pontos_unitario", nullable = false)
     private Integer pontosUnitario;
 
+    // Preenchida só nos itens trocados por pontos. A coluna eh_recompensa do banco é gerada a partir dela
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fk_recompensa")
+    private Recompensa recompensa;
+
     public ItemPedido() {
     }
 
@@ -61,6 +66,11 @@ public class ItemPedido {
     /** Pontos do item: pontos unitários × quantidade. Não é gravado em coluna. */
     public int calcularPontos() {
         return pontosUnitario * quantidade;
+    }
+
+    /** Verdadeiro nos itens trocados por pontos (preço e pontos unitários são 0). */
+    public boolean ehRecompensa() {
+        return recompensa != null;
     }
 
     public Integer getIdItemPedido() {
@@ -109,6 +119,14 @@ public class ItemPedido {
 
     public void setPontosUnitario(Integer pontosUnitario) {
         this.pontosUnitario = pontosUnitario;
+    }
+
+    public Recompensa getRecompensa() {
+        return recompensa;
+    }
+
+    public void setRecompensa(Recompensa recompensa) {
+        this.recompensa = recompensa;
     }
 
     @Override

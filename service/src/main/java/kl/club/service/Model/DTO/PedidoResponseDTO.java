@@ -29,6 +29,8 @@ public record PedidoResponseDTO(
         BigDecimal valorTotal,
         @Schema(description = "Pontos gerados (0 em pedido sem cliente)", example = "33")
         Integer pontosGerados,
+        @Schema(description = "Pontos gastos em recompensas neste pedido (0 se não houve troca)", example = "20")
+        Integer pontosGastos,
         @Schema(description = "Observações do cliente; pode vir null", example = "Sem orégano, por favor.")
         String observacoes,
         @Schema(description = "Cliente do pedido; null em pedido sem cadastro")

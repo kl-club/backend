@@ -412,6 +412,21 @@ class UsuarioServiceTest {
         }
 
         @Test
+        @DisplayName("Deve descontar os pontos gastos em recompensas (fora CANCELADO) dos pontos ganhos")
+        void deveDescontarPontosGastos() {
+            // given
+            Mockito.when(usuarioRepository.findById(1)).thenReturn(Optional.of(UsuarioProvider.usuario(1)));
+            Mockito.when(pedidoRepository.somarPontosPorUsuario(1, STATUS_SEM_PONTOS)).thenReturn(120L);
+            Mockito.when(pedidoRepository.somarPontosGastosPorUsuario(1, StatusPedido.CANCELADO)).thenReturn(45L);
+
+            // when
+            UsuarioPontosResponseDTO resposta = usuarioService.consultarPontos(1);
+
+            // then
+            Assertions.assertEquals(75L, resposta.pontosAcumulados());
+        }
+
+        @Test
         @DisplayName("Deve falhar com USUARIO_NAO_ENCONTRADO sem somar pontos")
         void deveFalharQuandoNaoExiste() {
             // given
@@ -492,6 +507,26 @@ class UsuarioServiceTest {
             Assertions.assertEquals(new BigDecimal("75.00"), resposta.totalGasto());
             Assertions.assertEquals(52L, resposta.pontosAcumulados());
             Assertions.assertEquals(12, resposta.ultimoPedidoId());
+        }
+
+        @Test
+        @DisplayName("Deve devolver os pontos acumulados já descontados os pontos gastos em recompensas")
+        void deveDescontarPontosGastosNoResumo() {
+            // given
+            Mockito.when(usuarioRepository.findById(1)).thenReturn(Optional.of(UsuarioProvider.usuario(1)));
+            Mockito.when(pedidoRepository.countByUsuario_IdUsuario(1)).thenReturn(3L);
+            Mockito.when(pedidoRepository.somarPontosPorUsuario(1, STATUS_SEM_PONTOS)).thenReturn(52L);
+            Mockito.when(pedidoRepository.somarPontosGastosPorUsuario(1, StatusPedido.CANCELADO)).thenReturn(20L);
+            Mockito.when(pedidoRepository.somarValorGastoPorUsuario(1, StatusPedido.CONCLUIDO))
+                    .thenReturn(new BigDecimal("75.00"));
+            Mockito.when(pedidoRepository.findFirstByUsuario_IdUsuarioOrderByDataHoraDescIdPedidoDesc(1))
+                    .thenReturn(Optional.of(UsuarioProvider.pedido(12)));
+
+            // when
+            UsuarioResumoResponseDTO resposta = usuarioService.buscarResumo(1);
+
+            // then
+            Assertions.assertEquals(32L, resposta.pontosAcumulados());
         }
 
         @Test

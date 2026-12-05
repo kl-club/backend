@@ -180,6 +180,26 @@ public class UsuarioService {
         return UsuarioMapper.toResponse(usuarioAtualizado);
     }
 
+    /**
+     * Saldo de pontos: pontos ganhos (pedidos fora de PENDENTE e CANCELADO) menos pontos gastos
+     * em recompensas (pedidos fora de CANCELADO, então o pedido PENDENTE já reserva os pontos).
+     * A mesma regra é usada pelo PedidoService ao conferir o saldo de um resgate.
+     */
+    private Long calcularSaldo(Integer idUsuario) {
+
+        Long ganhos = pedidoRepository.somarPontosPorUsuario(
+                idUsuario,
+                List.of(
+                        StatusPedido.CANCELADO,
+                        StatusPedido.PENDENTE
+                )
+        );
+
+        Long gastos = pedidoRepository.somarPontosGastosPorUsuario(idUsuario, StatusPedido.CANCELADO);
+
+        return ganhos - gastos;
+    }
+
     @Transactional(readOnly = true)
     public UsuarioPontosResponseDTO consultarPontos(Integer id) {
 
@@ -192,13 +212,7 @@ public class UsuarioService {
 
         Usuario usuario = usuarioEncontrado.get();
 
-        Long pontos = pedidoRepository.somarPontosPorUsuario(
-                id,
-                List.of(
-                        StatusPedido.CANCELADO,
-                        StatusPedido.PENDENTE
-                )
-        );
+        Long pontos = calcularSaldo(id);
 
         return new UsuarioPontosResponseDTO(
                 usuario.getIdUsuario(),
@@ -238,14 +252,7 @@ public class UsuarioService {
         long quantidadePedidos =
                 pedidoRepository.countByUsuario_IdUsuario(id);
 
-        Long pontosAcumulados =
-                pedidoRepository.somarPontosPorUsuario(
-                        id,
-                        List.of(
-                                StatusPedido.CANCELADO,
-                                StatusPedido.PENDENTE
-                        )
-                );
+        Long pontosAcumulados = calcularSaldo(id);
 
         BigDecimal totalGasto =
                 pedidoRepository.somarValorGastoPorUsuario(

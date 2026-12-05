@@ -41,6 +41,20 @@ CREATE TABLE usuario (
 );
 
 -- ---------------------------------------------------------------------
+-- Recompensa (troca de pontos): um produto que o cliente leva de graça
+-- gastando pontos. Cada produto tem no máximo uma recompensa.
+-- ---------------------------------------------------------------------
+
+CREATE TABLE recompensa (
+    id_recompensa INT PRIMARY KEY AUTO_INCREMENT,
+    fk_produto INT NOT NULL UNIQUE,
+    pontos_necessarios INT NOT NULL,
+    ativo TINYINT NOT NULL,
+    CONSTRAINT fk_recompensa_produto
+        FOREIGN KEY (fk_produto) REFERENCES produto (id_produto)
+);
+
+-- ---------------------------------------------------------------------
 -- Pedido (cliente é opcional — pedido pode ser feito sem cadastro)
 -- ---------------------------------------------------------------------
 
@@ -52,6 +66,8 @@ CREATE TABLE pedido (
     forma_pagamento ENUM('PIX', 'CREDITO', 'DEBITO', 'VOUCHER', 'DINHEIRO') NOT NULL,
     valor_total DECIMAL(10,2)  NOT NULL,
     pontos_gerados INT NOT NULL,
+    -- Pontos gastos em recompensas (o saldo do cliente é ganhos - gastos)
+    pontos_gastos INT NOT NULL DEFAULT 0,
     observacoes VARCHAR(500) NULL,
     fk_usuario INT NULL,
     CONSTRAINT fk_pedido_usuario
@@ -67,12 +83,18 @@ CREATE TABLE item_pedido (
     quantidade INT NOT NULL,
     preco_unitario DECIMAL(10,2) NOT NULL,
     pontos_unitario INT NOT NULL,
+    -- Preenchido só nos itens trocados por pontos (preco_unitario e pontos_unitario = 0)
+    fk_recompensa INT NULL,
+    -- 1 nos itens de recompensa: deixa o mesmo produto entrar pago e como recompensa
+    eh_recompensa TINYINT GENERATED ALWAYS AS (fk_recompensa IS NOT NULL) STORED,
     CONSTRAINT fk_item_pedido_pedido
         FOREIGN KEY (fk_pedido) REFERENCES pedido (id_pedido),
     CONSTRAINT fk_item_pedido_produto
         FOREIGN KEY (fk_produto) REFERENCES produto (id_produto),
-    -- Cada produto aparece no máximo uma vez por pedido
-    CONSTRAINT uq_item_pedido_produto UNIQUE (fk_pedido, fk_produto)
+    CONSTRAINT fk_item_pedido_recompensa
+        FOREIGN KEY (fk_recompensa) REFERENCES recompensa (id_recompensa),
+    -- Cada produto aparece no máximo uma vez por pedido como item pago e uma como recompensa
+    CONSTRAINT uq_item_pedido_produto UNIQUE (fk_pedido, fk_produto, eh_recompensa)
 );
 
 -- ---------------------------------------------------------------------

@@ -31,6 +31,7 @@ public class SwaggerConfig {
                                 - Categorias
                                 - Produtos
                                 - Pedidos
+                                - Recompensas (troca de pontos)
                                 - Programa de fidelidade
                                 """)
                         .contact(new Contact()
