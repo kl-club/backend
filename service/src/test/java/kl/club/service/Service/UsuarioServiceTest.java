@@ -1,5 +1,6 @@
 package kl.club.service.Service;
 
+import kl.club.service.Exception.ParametroInvalidoException;
 import kl.club.service.Exception.UsuarioCpfExistenteException;
 import kl.club.service.Exception.UsuarioNaoEncontradoException;
 import kl.club.service.Exception.UsuarioTelefoneExistenteException;
@@ -121,16 +122,16 @@ class UsuarioServiceTest {
 
         @ParameterizedTest
         @MethodSource(PROVIDER + "cpfETelefoneVazios")
-        @DisplayName("Deve lançar 400 quando CPF e telefone estão null ou em branco")
+        @DisplayName("Deve lançar PARAMETRO_INVALIDO quando CPF e telefone estão null ou em branco")
         void deveLancarQuandoNadaInformado(String cpf, String telefone) {
             // when
-            ResponseStatusException excecao = Assertions.assertThrows(
-                    ResponseStatusException.class,
+            ParametroInvalidoException excecao = Assertions.assertThrows(
+                    ParametroInvalidoException.class,
                     () -> usuarioService.verificar(cpf, telefone));
 
             // then
-            Assertions.assertEquals(HttpStatus.BAD_REQUEST, excecao.getStatusCode());
-            Assertions.assertEquals("Informe um CPF ou telefone", excecao.getReason());
+            Assertions.assertEquals("PARAMETRO_INVALIDO", excecao.getCodigo());
+            Assertions.assertEquals("Informe um CPF ou telefone", excecao.getMessage());
             Mockito.verifyNoInteractions(usuarioRepository);
         }
 

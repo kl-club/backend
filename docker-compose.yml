@@ -1,6 +1,7 @@
-# KL Club: MySQL + backend + dashboard + totem
+# KL Club: MySQL + backend + dashboard + totem + cadastro de clientes
 # Uso (na pasta backend/): docker compose up -d --build
-# Os fronts precisam estar clonados ao lado do backend: ../frontend-dashboard e ../frontend-pedidos
+# Os fronts precisam estar clonados ao lado do backend: ../frontend-dashboard, ../frontend-pedidos
+# e ../frontend-cadastro-clientes
 
 name: kl-club
 
@@ -63,6 +64,16 @@ services:
         VITE_API_URL: http://localhost:8080
     ports:
       - "5174:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+  frontend-cadastro-clientes:
+    build:
+      context: ../frontend-cadastro-clientes/vite-project
+      args:
+        VITE_API_URL: http://localhost:8080
+    ports:
+      - "5175:80"
     depends_on:
       - backend
     restart: unless-stopped

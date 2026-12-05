@@ -3,6 +3,7 @@ package kl.club.service.Service;
 import kl.club.service.Model.Mapper.PedidoMapper;
 import kl.club.service.Model.enums.StatusPedido;
 import org.springframework.transaction.annotation.Transactional;
+import kl.club.service.Exception.ParametroInvalidoException;
 import kl.club.service.Exception.UsuarioCpfExistenteException;
 import kl.club.service.Exception.UsuarioNaoEncontradoException;
 import kl.club.service.Exception.UsuarioTelefoneExistenteException;
@@ -56,10 +57,7 @@ public class UsuarioService {
     ) {
         if ((cpf == null || cpf.isBlank()) &&
                 (telefone == null || telefone.isBlank())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Informe um CPF ou telefone"
-            );
+            throw new ParametroInvalidoException("Informe um CPF ou telefone");
         }
 
         Boolean cpfEmUso = null;
