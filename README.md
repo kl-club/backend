@@ -290,7 +290,7 @@ O código fica em `service/src/main/java/kl/club/service/`:
 - O CORS só libera origens `http://localhost`. Um ambiente publicado precisa incluir a própria origem em `CorsConfig`.
 - As senhas de funcionários são gravadas em texto puro. Não use dados reais.
 - Não há integração de pagamentos: o status inicial do pedido depende só da forma de pagamento, e o cancelamento não faz estorno.
-- O `frontend-dashboard` mostra os combos dos pedidos (cartão da gestão, tabelas e ranking). Ainda não há tela de cadastro de combos (use o Swagger).
+- O `frontend-dashboard` mostra os combos dos pedidos (cartão da gestão, tabelas e ranking). O cadastro de combos fica na tela "Combos" do dashboard.
 - Não há resgate fora do pedido: a troca de pontos só acontece dentro de `POST /pedidos`, e não existe extrato de pontos (o saldo vem da soma dos pedidos).
 - O dashboard aceita `periodo` = `HOJE`, `ONTEM`, `SEMANA` (da segunda até hoje), `MES` e `ANO` (do início até hoje), no horário de São Paulo. A comparação é com ontem inteiro (HOJE), anteontem (ONTEM) ou os mesmos dias do período anterior (SEMANA, MES, ANO; o anterior nunca passa do fim do seu mês ou ano). Os campos de comparação vêm `null` quando o período anterior não teve pedidos. Não há meta de faturamento nem origem do pedido (totem ou balcão).
 - Dois erros de `/usuarios` não passam pelo tratamento padrão e saem sem `codigo`: "Informe pelo menos um campo para atualização" e "Pedido não encontrado para este usuário".
