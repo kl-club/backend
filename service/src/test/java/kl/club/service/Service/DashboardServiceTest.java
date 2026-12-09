@@ -491,4 +491,159 @@ class DashboardServiceTest {
             Assertions.assertTrue(resposta.produtos().isEmpty());
         }
     }
+
+    @Nested
+    @DisplayName("intervalos()")
+    class intervalos {
+
+        private final LocalDate quarta = LocalDate.of(2026, 12, 9);
+
+        private void conferir(DashboardService.Intervalos esperado, DashboardService.Intervalos real) {
+            Assertions.assertEquals(esperado.atual(), real.atual());
+            Assertions.assertEquals(esperado.anterior(), real.anterior());
+        }
+
+        private DashboardService.Intervalos de(String inicioAtual, String fimAtual, String inicioAnterior, String fimAnterior) {
+            return new DashboardService.Intervalos(
+                    new DashboardService.Intervalo(LocalDate.parse(inicioAtual).atStartOfDay(), LocalDate.parse(fimAtual).atStartOfDay()),
+                    new DashboardService.Intervalo(LocalDate.parse(inicioAnterior).atStartOfDay(), LocalDate.parse(fimAnterior).atStartOfDay()));
+        }
+
+        @Test
+        @DisplayName("HOJE: o dia, comparado com ontem inteiro")
+        void hoje() {
+            conferir(de("2026-12-09", "2026-12-10", "2026-12-08", "2026-12-09"),
+                    DashboardService.intervalos(PeriodoDashboard.HOJE, quarta));
+        }
+
+        @Test
+        @DisplayName("ONTEM: o dia anterior inteiro, comparado com anteontem")
+        void ontem() {
+            conferir(de("2026-12-08", "2026-12-09", "2026-12-07", "2026-12-08"),
+                    DashboardService.intervalos(PeriodoDashboard.ONTEM, quarta));
+        }
+
+        @Test
+        @DisplayName("SEMANA: da segunda até hoje, comparada com os mesmos dias da semana anterior")
+        void semana() {
+            conferir(de("2026-12-07", "2026-12-10", "2026-11-30", "2026-12-03"),
+                    DashboardService.intervalos(PeriodoDashboard.SEMANA, quarta));
+        }
+
+        @Test
+        @DisplayName("SEMANA: na própria segunda-feira, só o dia de hoje")
+        void semanaNaSegunda() {
+            conferir(de("2026-12-07", "2026-12-08", "2026-11-30", "2026-12-01"),
+                    DashboardService.intervalos(PeriodoDashboard.SEMANA, LocalDate.of(2026, 12, 7)));
+        }
+
+        @Test
+        @DisplayName("SEMANA: no domingo, a semana inteira")
+        void semanaNoDomingo() {
+            conferir(de("2026-12-07", "2026-12-14", "2026-11-30", "2026-12-07"),
+                    DashboardService.intervalos(PeriodoDashboard.SEMANA, LocalDate.of(2026, 12, 13)));
+        }
+
+        @Test
+        @DisplayName("MES: do dia 1 até hoje, comparado com os mesmos dias do mês anterior")
+        void mes() {
+            conferir(de("2026-12-01", "2026-12-10", "2026-11-01", "2026-11-10"),
+                    DashboardService.intervalos(PeriodoDashboard.MES, quarta));
+        }
+
+        @Test
+        @DisplayName("MES: o anterior nunca passa do fim do mês anterior (31/03 compara com todo fevereiro)")
+        void mesLimitadoAoMesAnterior() {
+            conferir(de("2026-03-01", "2026-04-01", "2026-02-01", "2026-03-01"),
+                    DashboardService.intervalos(PeriodoDashboard.MES, LocalDate.of(2026, 3, 31)));
+        }
+
+        @Test
+        @DisplayName("ANO: de 1º de janeiro até hoje, comparado com o mesmo trecho do ano anterior")
+        void ano() {
+            conferir(de("2026-01-01", "2026-12-10", "2025-01-01", "2025-12-10"),
+                    DashboardService.intervalos(PeriodoDashboard.ANO, quarta));
+        }
+
+        @Test
+        @DisplayName("ANO: em 31/12 de um ano bissexto, o anterior para no fim do ano anterior (365 dias)")
+        void anoLimitadoAoAnoAnterior() {
+            conferir(de("2028-01-01", "2029-01-01", "2027-01-01", "2028-01-01"),
+                    DashboardService.intervalos(PeriodoDashboard.ANO, LocalDate.of(2028, 12, 31)));
+        }
+    }
+
+    @Nested
+    @DisplayName("calcularKpis() por período e comparação")
+    class calcularKpisComparacao {
+
+        @Test
+        @DisplayName("Deve consultar o intervalo e o anterior do período pedido (ONTEM)")
+        void deveConsultarOntemEAnteontem() {
+            // given
+            LocalDateTime hoje = inicioHoje();
+            Mockito.when(pedidoRepository.resumirPeriodo(ArgumentMatchers.any(), ArgumentMatchers.any()))
+                    .thenReturn(DashboardProvider.resumo(1L, "10.00", 1L, 0L));
+
+            // when
+            DashboardKpisResponseDTO resposta = dashboardService.calcularKpis(PeriodoDashboard.ONTEM);
+
+            // then
+            Assertions.assertEquals(PeriodoDashboard.ONTEM, resposta.periodo());
+            Mockito.verify(pedidoRepository).resumirPeriodo(hoje.minusDays(1), hoje);
+            Mockito.verify(pedidoRepository).resumirPeriodo(hoje.minusDays(2), hoje.minusDays(1));
+        }
+
+        @Test
+        @DisplayName("Deve devolver o faturamento anterior e as variações de faturamento e de ticket médio")
+        void deveDevolverComparacao() {
+            // given: atual 8 pedidos, R$ 100,00 (ticket 12,50); anterior 4 pedidos, R$ 80,00 (ticket 20,00)
+            Mockito.when(pedidoRepository.resumirPeriodo(ArgumentMatchers.any(), ArgumentMatchers.any()))
+                    .thenReturn(DashboardProvider.resumo(8L, "100.00", 5L, 0L),
+                            DashboardProvider.resumo(4L, "80.00", 3L, 0L));
+
+            // when
+            DashboardKpisResponseDTO resposta = dashboardService.calcularKpis(PeriodoDashboard.SEMANA);
+
+            // then
+            Assertions.assertEquals(new BigDecimal("80.00"), resposta.faturamentoAnterior());
+            Assertions.assertEquals(new BigDecimal("25.0"), resposta.variacaoFaturamento());
+            Assertions.assertEquals(new BigDecimal("-37.5"), resposta.variacaoTicketMedio());
+            Assertions.assertEquals(new BigDecimal("100.0"), resposta.variacaoPedidos());
+        }
+
+        @Test
+        @DisplayName("Deve devolver a comparação null quando o período anterior não teve pedidos")
+        void deveDevolverComparacaoNulaSemAnterior() {
+            // given
+            Mockito.when(pedidoRepository.resumirPeriodo(ArgumentMatchers.any(), ArgumentMatchers.any()))
+                    .thenReturn(DashboardProvider.resumo(3L, "30.00", 2L, 0L),
+                            DashboardProvider.resumo(0L, null, 0L, null));
+
+            // when
+            DashboardKpisResponseDTO resposta = dashboardService.calcularKpis(PeriodoDashboard.MES);
+
+            // then
+            Assertions.assertNull(resposta.faturamentoAnterior());
+            Assertions.assertNull(resposta.variacaoFaturamento());
+            Assertions.assertNull(resposta.variacaoTicketMedio());
+            Assertions.assertNull(resposta.variacaoPedidos());
+        }
+
+        @Test
+        @DisplayName("Deve devolver a variação do ticket médio null quando o período atual não teve pedidos")
+        void deveDevolverVariacaoTicketNulaSemAtual() {
+            // given
+            Mockito.when(pedidoRepository.resumirPeriodo(ArgumentMatchers.any(), ArgumentMatchers.any()))
+                    .thenReturn(DashboardProvider.resumo(0L, null, 0L, null),
+                            DashboardProvider.resumo(4L, "80.00", 3L, 0L));
+
+            // when
+            DashboardKpisResponseDTO resposta = dashboardService.calcularKpis(PeriodoDashboard.ANO);
+
+            // then
+            Assertions.assertNull(resposta.variacaoTicketMedio());
+            Assertions.assertEquals(new BigDecimal("-100.0"), resposta.variacaoFaturamento());
+        }
+    }
 }

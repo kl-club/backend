@@ -35,6 +35,10 @@ import java.util.Locale;
 /**
  * Números do dashboard. Pedidos CANCELADO ficam fora dos KPIs, da distribuição de pagamentos
  * e do ranking de produtos, mas aparecem na tabela de pedidos. Pedidos PENDENTE entram em tudo.
+ * <p>
+ * Períodos (horário de São Paulo): HOJE, ONTEM, SEMANA (segunda até hoje), MES e ANO (do início até hoje).
+ * Comparação: HOJE com ontem inteiro; ONTEM com anteontem inteiro; SEMANA, MES e ANO com os mesmos dias
+ * do período anterior (semana, mês e ano anteriores), para comparar o mesmo tanto de tempo.
  */
 @Service
 public class DashboardService {
@@ -51,9 +55,9 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public DashboardKpisResponseDTO calcularKpis(PeriodoDashboard periodo) {
 
-        Intervalo atual = intervalo(periodo);
-        // Período anterior: o dia de ontem inteiro, mesmo com hoje ainda em andamento
-        Intervalo anterior = new Intervalo(atual.inicio().minusDays(1), atual.inicio());
+        Intervalos intervalos = intervalos(periodo, LocalDate.now(PedidoService.FUSO));
+        Intervalo atual = intervalos.atual();
+        Intervalo anterior = intervalos.anterior();
 
         ResumoPeriodo resumoAtual = pedidoRepository.resumirPeriodo(atual.inicio(), atual.fim());
         ResumoPeriodo resumoAnterior = pedidoRepository.resumirPeriodo(anterior.inicio(), anterior.fim());
@@ -61,12 +65,11 @@ public class DashboardService {
         long quantidade = resumoAtual.getQuantidade();
         long quantidadeAnterior = resumoAnterior.getQuantidade();
         BigDecimal faturamento = valorOuZero(resumoAtual.getFaturamento());
+        BigDecimal faturamentoAnterior = valorOuZero(resumoAnterior.getFaturamento());
 
-        BigDecimal variacao = quantidadeAnterior == 0
-                ? null
-                : BigDecimal.valueOf(quantidade - quantidadeAnterior)
-                        .multiply(CEM)
-                        .divide(BigDecimal.valueOf(quantidadeAnterior), 1, RoundingMode.HALF_UP);
+        BigDecimal variacao = variacaoPercentual(BigDecimal.valueOf(quantidade), BigDecimal.valueOf(quantidadeAnterior));
+        BigDecimal ticket = ticketMedio(faturamento, quantidade);
+        BigDecimal ticketAnterior = ticketMedio(faturamentoAnterior, quantidadeAnterior);
 
         long pedidosSemCliente = resumoAtual.getPedidosSemCliente() == null ? 0 : resumoAtual.getPedidosSemCliente();
         // Cada cliente cadastrado conta uma vez; cada pedido sem cliente conta 1
@@ -77,9 +80,12 @@ public class DashboardService {
                 faturamento,
                 quantidade,
                 variacao,
-                ticketMedio(faturamento, quantidade),
-                ticketMedio(valorOuZero(resumoAnterior.getFaturamento()), quantidadeAnterior),
-                clientesAtendidos
+                ticket,
+                ticketAnterior,
+                clientesAtendidos,
+                quantidadeAnterior == 0 ? null : faturamentoAnterior,
+                variacaoPercentual(faturamento, faturamentoAnterior),
+                ticket == null ? null : variacaoPercentual(ticket, ticketAnterior)
         );
     }
 
@@ -179,12 +185,47 @@ public class DashboardService {
     }
 
     private Intervalo intervalo(PeriodoDashboard periodo) {
+        return intervalos(periodo, LocalDate.now(PedidoService.FUSO)).atual();
+    }
+
+    /**
+     * Intervalo do período e o do período anterior, dado o dia de hoje. O período corrente vai até o fim de hoje
+     * (como o HOJE sempre foi); o anterior de SEMANA, MES e ANO tem os mesmos dias decorridos, limitado ao fim
+     * do período anterior (ex.: 31/03 compara com todo fevereiro).
+     */
+    static Intervalos intervalos(PeriodoDashboard periodo, LocalDate hoje) {
+        LocalDateTime amanha = hoje.plusDays(1).atStartOfDay();
         return switch (periodo) {
-            case HOJE -> {
-                LocalDateTime inicioDoDia = LocalDate.now(PedidoService.FUSO).atStartOfDay();
-                yield new Intervalo(inicioDoDia, inicioDoDia.plusDays(1));
-            }
+            case HOJE -> new Intervalos(
+                    new Intervalo(hoje.atStartOfDay(), amanha),
+                    new Intervalo(hoje.minusDays(1).atStartOfDay(), hoje.atStartOfDay()));
+            case ONTEM -> new Intervalos(
+                    new Intervalo(hoje.minusDays(1).atStartOfDay(), hoje.atStartOfDay()),
+                    new Intervalo(hoje.minusDays(2).atStartOfDay(), hoje.minusDays(1).atStartOfDay()));
+            case SEMANA -> corrente(hoje.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)),
+                    hoje, java.time.temporal.ChronoUnit.WEEKS);
+            case MES -> corrente(hoje.withDayOfMonth(1), hoje, java.time.temporal.ChronoUnit.MONTHS);
+            case ANO -> corrente(hoje.withDayOfYear(1), hoje, java.time.temporal.ChronoUnit.YEARS);
         };
+    }
+
+    private static Intervalos corrente(LocalDate inicio, LocalDate hoje, java.time.temporal.ChronoUnit unidade) {
+        LocalDateTime fim = hoje.plusDays(1).atStartOfDay();
+        long decorridos = java.time.temporal.ChronoUnit.DAYS.between(inicio, hoje) + 1;
+        LocalDateTime inicioAnterior = inicio.minus(1, unidade).atStartOfDay();
+        LocalDateTime fimAnterior = inicioAnterior.plusDays(decorridos);
+        if (fimAnterior.isAfter(inicio.atStartOfDay())) {
+            fimAnterior = inicio.atStartOfDay();
+        }
+        return new Intervalos(new Intervalo(inicio.atStartOfDay(), fim), new Intervalo(inicioAnterior, fimAnterior));
+    }
+
+    /** (atual - anterior) × 100 / anterior, com 1 casa e HALF_UP; null quando o anterior é zero. */
+    private static BigDecimal variacaoPercentual(BigDecimal atual, BigDecimal anterior) {
+        if (anterior == null || anterior.signum() == 0) {
+            return null;
+        }
+        return atual.subtract(anterior).multiply(CEM).divide(anterior, 1, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal ticketMedio(BigDecimal faturamento, long quantidade) {
@@ -196,6 +237,10 @@ public class DashboardService {
     }
 
     /** Intervalo [inicio, fim) no horário de São Paulo. */
-    private record Intervalo(LocalDateTime inicio, LocalDateTime fim) {
+    record Intervalo(LocalDateTime inicio, LocalDateTime fim) {
+    }
+
+    /** O período consultado e o período com o qual ele é comparado. */
+    record Intervalos(Intervalo atual, Intervalo anterior) {
     }
 }

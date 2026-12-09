@@ -180,12 +180,13 @@ public class PedidoController {
     @Operation(
             summary = "Dashboard: KPIs",
             description = """
-                    Faturamento, quantidade de pedidos (com variação sobre o dia anterior inteiro),
-                    ticket médio (do período e do dia anterior) e clientes atendidos.
-                    Pedidos CANCELADO ficam de fora. periodo é opcional e por enquanto só aceita HOJE.
+                    Faturamento, quantidade de pedidos e ticket médio, cada um com o valor do período anterior e a variação
+                    percentual (HOJE contra ontem inteiro; SEMANA, MES e ANO contra os mesmos dias do período
+                    anterior), mais os clientes atendidos.
+                    Pedidos CANCELADO ficam de fora. periodo é opcional (padrão HOJE) e aceita HOJE, ONTEM, SEMANA, MES e ANO.
                     """
     )
-    @Parameter(name = "periodo", in = ParameterIn.QUERY, description = "Período do dashboard. Por enquanto só HOJE", example = "HOJE")
+    @Parameter(name = "periodo", in = ParameterIn.QUERY, description = "Período do dashboard: HOJE, ONTEM, SEMANA (segunda até hoje), MES ou ANO (do início até hoje)", example = "HOJE")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
@@ -218,7 +219,7 @@ public class PedidoController {
                     pagina (a partir de 1, padrão 1) e tamanho (1 a 50, padrão 10).
                     """
     )
-    @Parameter(name = "periodo", in = ParameterIn.QUERY, description = "Período do dashboard. Por enquanto só HOJE", example = "HOJE")
+    @Parameter(name = "periodo", in = ParameterIn.QUERY, description = "Período do dashboard: HOJE, ONTEM, SEMANA (segunda até hoje), MES ou ANO (do início até hoje)", example = "HOJE")
     @Parameter(name = "pagina", in = ParameterIn.QUERY, description = "Página, a partir de 1", example = "1")
     @Parameter(name = "tamanho", in = ParameterIn.QUERY, description = "Itens por página, de 1 a 50", example = "10")
     @ApiResponses({
@@ -251,7 +252,7 @@ public class PedidoController {
                     do maior para o menor valor. Pedidos CANCELADO ficam de fora.
                     """
     )
-    @Parameter(name = "periodo", in = ParameterIn.QUERY, description = "Período do dashboard. Por enquanto só HOJE", example = "HOJE")
+    @Parameter(name = "periodo", in = ParameterIn.QUERY, description = "Período do dashboard: HOJE, ONTEM, SEMANA (segunda até hoje), MES ou ANO (do início até hoje)", example = "HOJE")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
@@ -284,7 +285,7 @@ public class PedidoController {
                     Pedidos CANCELADO ficam de fora.
                     """
     )
-    @Parameter(name = "periodo", in = ParameterIn.QUERY, description = "Período do dashboard. Por enquanto só HOJE", example = "HOJE")
+    @Parameter(name = "periodo", in = ParameterIn.QUERY, description = "Período do dashboard: HOJE, ONTEM, SEMANA (segunda até hoje), MES ou ANO (do início até hoje)", example = "HOJE")
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",

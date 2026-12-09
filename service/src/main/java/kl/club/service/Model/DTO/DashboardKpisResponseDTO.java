@@ -6,8 +6,8 @@ import java.math.BigDecimal;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * KPIs do período. variacaoPedidos vem null quando ontem não teve pedidos;
- * ticketMedio e ticketMedioAnterior vêm null quando o seu dia não teve pedidos.
+ * KPIs do período, comparados com o período anterior (ver DashboardService). Os campos de comparação
+ * vêm null quando o período anterior não teve pedidos (ou, no ticket médio, quando o atual não teve).
  */
 @Schema(description = "Indicadores do período. Pedidos CANCELADO ficam de fora")
 public record DashboardKpisResponseDTO(
@@ -17,13 +17,19 @@ public record DashboardKpisResponseDTO(
         BigDecimal faturamento,
         @Schema(description = "Quantidade de pedidos do período", example = "9")
         Long quantidadePedidos,
-        @Schema(description = "Variação percentual sobre o dia anterior inteiro; null quando ontem não teve pedidos", example = "350.0")
+        @Schema(description = "Variação percentual da quantidade sobre o período anterior; null quando ele não teve pedidos", example = "350.0")
         BigDecimal variacaoPedidos,
         @Schema(description = "Valor médio por pedido no período; null sem pedidos", example = "24.67")
         BigDecimal ticketMedio,
-        @Schema(description = "Ticket médio do dia anterior; null quando ontem não teve pedidos", example = "31.5")
+        @Schema(description = "Ticket médio do período anterior; null quando ele não teve pedidos", example = "31.5")
         BigDecimal ticketMedioAnterior,
         @Schema(description = "Clientes cadastrados distintos mais os pedidos sem cadastro do período", example = "8")
-        Long clientesAtendidos
+        Long clientesAtendidos,
+        @Schema(description = "Faturamento do período anterior, em reais; null quando ele não teve pedidos", example = "180.0")
+        BigDecimal faturamentoAnterior,
+        @Schema(description = "Variação percentual do faturamento sobre o período anterior; null quando ele não teve faturamento", example = "23.3")
+        BigDecimal variacaoFaturamento,
+        @Schema(description = "Variação percentual do ticket médio sobre o período anterior; null quando um dos dois não teve pedidos", example = "-5.9")
+        BigDecimal variacaoTicketMedio
 ) {
 }

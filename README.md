@@ -181,10 +181,10 @@ docker run --rm -p 8080:8080 -e DB_URL="jdbc:mysql://host.docker.internal:3306/k
 | `PATCH` | `/pedidos/{id}/avancar` | Move o pedido para o próximo status |
 | `PATCH` | `/pedidos/{id}/cancelar` | Cancela um pedido `PENDENTE` ou `PAGO` |
 | `GET` | `/pedidos/historico` | Histórico paginado, com filtros opcionais por código, nome do cliente, datas e modalidade, e ordenação por valor |
-| `GET` | `/pedidos/dashboard/kpis` | Faturamento, pedidos, ticket médio e clientes atendidos do dia |
-| `GET` | `/pedidos/dashboard/tabela` | Pedidos do dia, paginados, inclusive os cancelados |
-| `GET` | `/pedidos/dashboard/pagamentos` | Valor e percentual de cada forma de pagamento no dia |
-| `GET` | `/pedidos/dashboard/produtos-mais-vendidos` | Os 5 mais vendidos no dia, entre produtos e combos (`tipo`: `PRODUTO` ou `COMBO`; no combo, `idProduto` vem `null` e `idCombo` preenchido) |
+| `GET` | `/pedidos/dashboard/kpis` | Faturamento, pedidos, ticket médio e clientes atendidos do período, com o valor do período anterior e a variação (`faturamentoAnterior`, `variacaoPedidos`, `variacaoFaturamento`, `variacaoTicketMedio`) |
+| `GET` | `/pedidos/dashboard/tabela` | Pedidos do período, paginados, inclusive os cancelados |
+| `GET` | `/pedidos/dashboard/pagamentos` | Valor e percentual de cada forma de pagamento no período |
+| `GET` | `/pedidos/dashboard/produtos-mais-vendidos` | Os 5 mais vendidos no período, entre produtos e combos (`tipo`: `PRODUTO` ou `COMBO`; no combo, `idProduto` vem `null` e `idCombo` preenchido) |
 
 As regras completas de pedidos estão em `Especificação de Pedidos.md`.
 
@@ -290,8 +290,8 @@ O código fica em `service/src/main/java/kl/club/service/`:
 - O CORS só libera origens `http://localhost`. Um ambiente publicado precisa incluir a própria origem em `CorsConfig`.
 - As senhas de funcionários são gravadas em texto puro. Não use dados reais.
 - Não há integração de pagamentos: o status inicial do pedido depende só da forma de pagamento, e o cancelamento não faz estorno.
-- O `frontend-dashboard` ainda não mostra os combos dos pedidos: a cozinha não vê o combo nem os produtos dele, e um pedido só de combo aparece sem itens. **Não venda combos em produção antes desse ajuste.** Também não há tela de cadastro de combos (use o Swagger).
+- O `frontend-dashboard` mostra os combos dos pedidos (cartão da gestão, tabelas e ranking). Ainda não há tela de cadastro de combos (use o Swagger).
 - Não há resgate fora do pedido: a troca de pontos só acontece dentro de `POST /pedidos`, e não existe extrato de pontos (o saldo vem da soma dos pedidos).
-- O dashboard só aceita o período `HOJE`.
+- O dashboard aceita `periodo` = `HOJE`, `ONTEM`, `SEMANA` (da segunda até hoje), `MES` e `ANO` (do início até hoje), no horário de São Paulo. A comparação é com ontem inteiro (HOJE), anteontem (ONTEM) ou os mesmos dias do período anterior (SEMANA, MES, ANO; o anterior nunca passa do fim do seu mês ou ano). Os campos de comparação vêm `null` quando o período anterior não teve pedidos. Não há meta de faturamento nem origem do pedido (totem ou balcão).
 - Dois erros de `/usuarios` não passam pelo tratamento padrão e saem sem `codigo`: "Informe pelo menos um campo para atualização" e "Pedido não encontrado para este usuário".
 - As oito services têm testes unitários (JUnit 5 + Mockito, sem banco): Pedido, Dashboard, Usuario, Produto, Categoria, Funcionario, Recompensa e Combo. O `contextLoads` exige MySQL. Cobertura medida pelo JaCoCo em `Service/*`: 100% das linhas e 97,9% dos branches; no projeto todo, 82% das linhas (controllers e `GlobalExceptionHandler` ainda sem teste).
