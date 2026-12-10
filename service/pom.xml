@@ -28,6 +28,8 @@
 	</scm>
 	<properties>
 		<java.version>21</java.version>
+		<!-- Cobertura minima de branches das services: usada pelo jacoco:check e pelo relatorio em target/site/cobertura -->
+		<cobertura.minimo>0.5</cobertura.minimo>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -92,9 +94,10 @@
 						<goals><goal>prepare-agent</goal></goals>
 					</execution>
 
+					<!-- Antes do check, para o relatorio sair mesmo quando a meta falha -->
 					<execution>
 						<id>report</id>
-						<phase>verify</phase>
+						<phase>post-integration-test</phase>
 						<goals><goal>report</goal></goals>
 					</execution>
 
@@ -115,11 +118,37 @@
 										<limit>
 											<counter>BRANCH</counter>
 											<value>COVEREDRATIO</value>
-											<minimum>0.5</minimum>
+											<minimum>${cobertura.minimo}</minimum>
 										</limit>
 									</limits>
 								</rule>
 							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+
+			<!-- Relatorio de cobertura em portugues (target/site/cobertura/index.html), lido do jacoco.xml logo depois do jacoco:report -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<version>3.5.0</version>
+				<executions>
+					<execution>
+						<id>relatorio-cobertura</id>
+						<phase>post-integration-test</phase>
+						<goals><goal>exec</goal></goals>
+						<configuration>
+							<!-- Com -DskipTests nao ha cobertura nova: nao gera relatorio com dados antigos -->
+							<skip>${skipTests}</skip>
+							<executable>${java.home}/bin/java</executable>
+							<arguments>
+								<argument>${project.basedir}/ferramentas/RelatorioCobertura.java</argument>
+								<argument>${project.build.directory}/site/jacoco/jacoco.xml</argument>
+								<argument>${project.build.directory}/site/cobertura/index.html</argument>
+								<argument>${cobertura.minimo}</argument>
+								<argument>kl/club/service/Service/*</argument>
+							</arguments>
 						</configuration>
 					</execution>
 				</executions>
