@@ -135,7 +135,13 @@ O CORS (`Config/CorsConfig.java`) libera chamadas do navegador vindas de `http:/
 ./mvnw clean test-compile   # compila o código e os testes, sem precisar de banco
 ./mvnw test                 # exige MySQL ativo com as tabelas criadas
 ./mvnw test "-Dtest=*ServiceTest*"   # só os testes unitários das services, sem banco
+./mvnw verify               # testes + cobertura (exige MySQL); falha se a meta não for atingida
 ```
+
+O `verify` gera dois relatórios de cobertura:
+
+- `target/site/cobertura/index.html`: resumo em português. Mostra primeiro se a meta foi atingida (branches das services, propriedade `cobertura.minimo` do `pom.xml`, hoje 50%), depois os números da camada Service, cada service com os métodos e as linhas ainda sem teste, a tabela de todas as camadas e um glossário. É gerado por `ferramentas/RelatorioCobertura.java` a partir do `jacoco.xml`, antes do `jacoco:check`, então também sai quando a meta falha. Com `-DskipTests` ele não é gerado.
+- `target/site/jacoco/index.html`: o relatório padrão do JaCoCo, com o código linha a linha. Os números de linha do resumo levam até ele.
 
 ## Rotas
 
